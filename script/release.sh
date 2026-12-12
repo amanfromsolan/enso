@@ -11,6 +11,11 @@
 #           picks it up via GitHub's "latest" redirect (which skips
 #           prereleases). Apps read it through https://enso.sh/appcast.xml,
 #           a redirect on the enso.sh server to that URL.
+#           The DMG is uploaded a second time under the fixed name Enso.dmg,
+#           so https://enso.sh/download (a redirect to
+#           https://github.com/<repo>/releases/latest/download/Enso.dmg)
+#           always serves the newest stable build and the website needs no
+#           change per release.
 #   next    X.Y.Z-next.N   e.g. 0.10.0-next.1  (1 <= N <= 98)
 #           ReleaseNext configuration -> "Enso Next.app"
 #           (com.amanchaudhary.enso.next), Enso-Next-<version>.dmg,
@@ -208,12 +213,24 @@ if [[ "${GENERATED_XML[1]}" != "$APPCAST_DIR/$APPCAST_NAME" ]]; then
     mv "${GENERATED_XML[1]}" "$APPCAST_DIR/$APPCAST_NAME"
 fi
 
+# Stable releases also carry the DMG under a fixed name for the website's
+# evergreen download link (see the header). It is a plain copy, made after
+# generate_appcast has run so the appcast never lists it, and it goes up in
+# the same `gh release create` as everything else: gh publishes the release
+# only once every asset is uploaded, so "latest" never points at a release
+# that lacks Enso.dmg.
+RELEASE_ASSETS=("$DMG" "$APPCAST_DIR/$APPCAST_NAME")
+if [[ "$CHANNEL" == "stable" ]]; then
+    EVERGREEN_DIR="$(mktemp -d)"
+    cp "$DMG" "$EVERGREEN_DIR/Enso.dmg"
+    RELEASE_ASSETS+=("$EVERGREEN_DIR/Enso.dmg")
+fi
+
 echo "==> Publishing GitHub release v$VERSION"
 # --target pins the tag to the commit actually built, not the default
 # branch HEAD — next builds ship from the `next` branch before merging.
 gh release create "v$VERSION" \
-    "$DMG" \
-    "$APPCAST_DIR/$APPCAST_NAME" \
+    "${RELEASE_ASSETS[@]}" \
     --repo "$REPO" \
     --title "$RELEASE_TITLE" \
     --notes-file "$NOTES_MD" \
