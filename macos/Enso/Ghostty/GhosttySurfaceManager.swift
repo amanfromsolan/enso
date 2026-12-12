@@ -70,11 +70,11 @@ final class GhosttySurfaceManager {
         views[sessionID]
     }
 
-    /// The live font size of a session's surface, nil when no surface
+    /// The zoomed font size of a session's surface, nil when no surface
     /// exists (or it runs at the config default). Read at sleep time so
     /// the wake can respawn at the same zoom.
     func fontSize(for sessionID: TerminalSession.ID) -> Float? {
-        views[sessionID]?.currentFontSize
+        views[sessionID]?.zoomedFontSize
     }
 
     /// Hands the keyboard back to a session's terminal after a modal or

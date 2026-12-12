@@ -485,6 +485,17 @@ final class TerminalTintFeed {
         driver.$tone
             .sink { [weak self] tone in self?.update(tone) }
             .store(in: &subscriptions)
+        // The terminal theme picks the palette, and it can flip with the
+        // appearance while the tone stands still. @Published emits before
+        // the value lands, hence the hop.
+        GhosttyRuntime.shared.$themeBackground
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, let driver = self.driver else { return }
+                self.update(driver.tone)
+            }
+            .store(in: &subscriptions)
         #if ENSO_DEVTOOLS
         NotificationCenter.default.publisher(for: TerminalTint.scaleDidChange)
             .sink { [weak self] _ in

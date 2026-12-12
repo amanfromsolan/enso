@@ -29,6 +29,16 @@ final class GhosttyRuntime: ObservableObject {
             ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT
     }
 
+    /// The font size from the loaded config, before any per-tab zoom.
+    var configuredFontSize: Float? {
+        guard let config else { return nil }
+        var size: Float = 0
+        let key = "font-size"
+        guard key.withCString({ ghostty_config_get(config, &size, $0, UInt(key.utf8.count)) })
+        else { return nil }
+        return size
+    }
+
     private init() {}
 
     /// Must be called on the main thread before creating any surface.
@@ -191,7 +201,7 @@ final class GhosttyRuntime: ObservableObject {
             return
         }
 
-        // NSApp is nil when started from App.init, before NSApplication exists.
+        // Not active yet when started from App.init; didBecomeActive follows.
         ghostty_app_set_focus(app, NSApp?.isActive ?? true)
         // Apply even the initial light scheme: libghostty defaults to light,
         // so set_color_scheme alone may not emit a reload on first launch.
@@ -254,6 +264,26 @@ final class GhosttyRuntime: ObservableObject {
         return config
     }
 
+    /// Reapplies the config to one surface, or to the whole app when `view`
+    /// is nil. Soft reuses the loaded config; hard rereads it from disk.
+    @MainActor
+    private func reloadConfig(soft: Bool, view: GhosttySurfaceView?) {
+        guard let app else { return }
+        let config = soft ? self.config : loadConfig()
+        defer { if !soft { ghostty_config_free(config) } }
+        if let view {
+            guard let surface = view.surface else { return }
+            ghostty_surface_update_config(surface, config)
+        } else {
+            ghostty_app_update_config(app, config)
+            if !soft {
+                let previous = self.config
+                self.config = ghostty_config_clone(config)
+                ghostty_config_free(previous)
+            }
+        }
+    }
+
     private func installObservers() {
         appearanceObserver = NSApplication.shared.observe(
             \.effectiveAppearance, options: [.new]
@@ -261,8 +291,10 @@ final class GhosttyRuntime: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, let app = self.app else { return }
                 let scheme = self.colorScheme
-                ghostty_app_set_color_scheme(app, scheme)
+                // Surfaces first: the app's update reaches every surface, and
+                // one still on the old scheme would report it to its program.
                 GhosttySurfaceManager.shared.setColorScheme(scheme)
+                ghostty_app_set_color_scheme(app, scheme)
             }
         }
         let center = NotificationCenter.default
@@ -333,21 +365,13 @@ final class GhosttyRuntime: ObservableObject {
             } else {
                 return false
             }
-            Task { @MainActor in
-                guard let app = runtime.app else { return }
-                let config = soft ? runtime.config : runtime.loadConfig()
-                defer { if !soft { ghostty_config_free(config) } }
-                if let view {
-                    guard let surface = view.surface else { return }
-                    ghostty_surface_update_config(surface, config)
-                } else {
-                    ghostty_app_update_config(app, config)
-                    if !soft {
-                        let previous = runtime.config
-                        runtime.config = ghostty_config_clone(config)
-                        ghostty_config_free(previous)
-                    }
-                }
+            if Thread.isMainThread {
+                // Synchronous, like Ghostty.app: libghostty reports the new
+                // scheme to the running program right after this returns, so
+                // a deferred reload would report the old one first.
+                MainActor.assumeIsolated { runtime.reloadConfig(soft: soft, view: view) }
+            } else {
+                Task { @MainActor in runtime.reloadConfig(soft: soft, view: view) }
             }
             return true
 

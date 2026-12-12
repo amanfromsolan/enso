@@ -81,13 +81,13 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         fatalError("init(coder:) is not supported")
     }
 
-    /// The surface's live font size in points — ⌘+/⌘- zoom included — via
-    /// the same inherited-config read Ghostty uses for font-inheriting
-    /// splits. Nil once the surface is gone.
-    var currentFontSize: Float? {
+    /// The surface's ⌘+/⌘- zoomed font size in points, via the same
+    /// inherited-config read Ghostty uses for font-inheriting splits. Nil
+    /// at the configured size, or once the surface is gone.
+    var zoomedFontSize: Float? {
         guard let surface else { return nil }
         let size = ghostty_surface_inherited_config(surface, GHOSTTY_SURFACE_CONTEXT_SPLIT).font_size
-        return size > 0 ? size : nil
+        return size > 0 && size != GhosttyRuntime.shared.configuredFontSize ? size : nil
     }
 
     private func createSurface(
@@ -146,6 +146,13 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         }
 
         if let surface {
+            // A size passed at spawn doesn't count as a manual zoom, so the
+            // next config update (any appearance change) would reset it; the
+            // binding marks it as one. Skipped at the configured size, so
+            // unzoomed tabs keep following the config.
+            if let fontSize, fontSize != GhosttyRuntime.shared.configuredFontSize {
+                performBinding("set_font_size:\(fontSize)")
+            }
             ghostty_surface_set_color_scheme(surface, GhosttyRuntime.shared.colorScheme)
         }
         if surface == nil {
