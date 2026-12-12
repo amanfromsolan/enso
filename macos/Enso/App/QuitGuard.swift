@@ -24,7 +24,7 @@ final class QuitGuard {
         // Nothing to lose, nothing to confirm.
         guard let store, !store.sessions.isEmpty else { return true }
         #if ENSO_DEVTOOLS
-        // Every tab's program keeps running in herdr-core: quitting ends
+        // Every tab's program keeps running in Enso Server: quitting ends
         // nothing, so there is nothing to confirm.
         guard !BoxTabs.quitEndsNothing else { return true }
         #endif

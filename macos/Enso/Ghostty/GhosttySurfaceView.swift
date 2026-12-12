@@ -142,7 +142,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         }
 
         if let command, !command.isEmpty {
-            // Runs in place of the login shell (box tabs: an `hc attach`).
+            // Runs in place of the login shell (an `enso attach` to the tab's server terminal).
             config.command = cString(command)
         }
 

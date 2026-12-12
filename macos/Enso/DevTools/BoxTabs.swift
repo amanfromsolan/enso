@@ -3,12 +3,12 @@ import AppKit
 import Foundation
 import GhosttyKit
 
-/// Experiment: every tab's shell lives in herdr-core (`hc`) instead of in
-/// Enso. A tab's surface runs a small script that attaches to an `hc`
-/// terminal named after the tab, creating it on first use. Quitting Enso
+/// Experiment: every tab's shell lives in Enso Server (`enso`, our fork of
+/// herdr-core) instead of in Enso. A tab's surface runs a small script that
+/// attaches to a server terminal named after the tab, creating it on first use. Quitting Enso
 /// only detaches; relaunching attaches to the same running program.
 ///
-/// There is no plain-shell path: when `hc` is missing or cannot start a
+/// There is no plain-shell path: when the server is missing or cannot start a
 /// terminal, the tab shows the error and closes.
 @MainActor
 enum BoxTabs {
@@ -22,7 +22,7 @@ enum BoxTabs {
     /// detaches, so it never asks.
     static let quitEndsNothing = true
 
-    /// The `hc` terminal name for a tab: 1-32 of a-z 0-9 - _.
+    /// The server terminal name for a tab: 1-32 of a-z 0-9 - _.
     static func terminalName(for id: UUID) -> String {
         "enso-" + id.uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(12)
     }
@@ -34,7 +34,19 @@ enum BoxTabs {
         return String(cString: dir)
     }
 
-    static var hcPath: String { realHome + "/.local/bin/hc" }
+    static let serverKey = "ENSO_BOX_SERVER"
+
+    /// The `enso` command. `-EnsoServerPath <path>` names one outright;
+    /// otherwise an installed one, then the fork's own debug build, which is
+    /// all there is until the server ships inside the app.
+    static var serverPath: String {
+        if let named = UserDefaults.standard.string(forKey: "EnsoServerPath"), !named.isEmpty { return named }
+        let candidates = [
+            realHome + "/.local/bin/enso",
+            realHome + "/Library/Caches/enso-server/target/debug/enso",
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? candidates[0]
+    }
 
     /// The surface command for a tab: the path of the attach script. Its
     /// arguments travel as environment variables so no quoting is involved.
@@ -45,16 +57,16 @@ enum BoxTabs {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("enso-box-attach.sh")
         let script = """
         #!/bin/sh
-        # Enso tab: attach this surface to the tab's herdr-core terminal,
+        # Enso tab: attach this surface to the tab's Enso Server terminal,
         # creating it on first use. The shell there gets Enso's own shell
         # integration and agent shims, so titles, folders and agent sessions
         # are reported through the attach.
         HOME="$\(homeKey)"; export HOME
-        # `hc` starts the core when none is running, and the core keeps the
+        # `enso` starts the core when none is running, and the core keeps the
         # folder it was started from. One inside Documents or Desktop leaves
         # it waiting on a macOS permission before it can answer anyone.
         cd /
-        HC="$HOME/.local/bin/hc"
+        HC="$\(serverKey)"
         NAME="$\(nameKey)"
         # No plain shell to fall back to: say what went wrong, wait to be
         # read, then end, which closes the tab.
@@ -122,11 +134,11 @@ enum BoxTabs {
               GHOSTTY_SHELL_INTEGRATION_XDG_DIR="$R/shell-integration" "$SH" -l ;;
           *) set -- "$@" "$SH" -l ;;
         esac
-        [ -x "$HC" ] || fail "hc is not installed at $HC"
+        [ -x "$HC" ] || fail "Enso Server is not installed at $HC"
         rm -f "$\(lostKey)"
         if ! live; then
           ERR=$(limit 30 "$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env "$@" 2>&1 >/dev/null) \\
-            || live || fail "hc could not start a terminal: $ERR"
+            || live || fail "Enso Server could not start a terminal: $ERR"
         fi
         # The detach chord (ctrl+\\) ends the attach but not the program, and a
         # tab has nothing to detach to: attach again for as long as it lives.
@@ -169,11 +181,12 @@ enum BoxTabs {
             homeKey: realHome,
             resourcesKey: ProcessInfo.processInfo.environment["GHOSTTY_RESOURCES_DIR"] ?? "",
             lostKey: lostMarker(for: session.id),
+            serverKey: serverPath,
         ]
     }
 
-    /// `hc` with the account's real home, whatever this app's HOME says.
-    nonisolated static func hc(_ arguments: [String], home: String, path: String) -> Process {
+    /// `enso` with the account's real home, whatever this app's HOME says.
+    nonisolated static func server(_ arguments: [String], home: String, path: String) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -192,7 +205,7 @@ enum BoxTabs {
     /// one (first use, a reboot, a slept tab) starts fresh and may be typed
     /// a restore command.
     static func isLive(_ id: UUID) -> Bool {
-        let process = hc(["get", terminalName(for: id), "--json"], home: realHome, path: hcPath)
+        let process = server(["get", terminalName(for: id), "--json"], home: realHome, path: serverPath)
         let pipe = Pipe()
         process.standardOutput = pipe
         guard (try? process.run()) != nil else { return false }
@@ -215,7 +228,7 @@ enum BoxTabs {
     }
 
     private static func kill(_ id: UUID) {
-        let process = hc(["kill", terminalName(for: id)], home: realHome, path: hcPath)
+        let process = server(["kill", terminalName(for: id)], home: realHome, path: serverPath)
         process.standardOutput = FileHandle.nullDevice
         DispatchQueue.global(qos: .utility).async { try? process.run() }
     }
@@ -237,7 +250,7 @@ enum BoxTabs {
     /// Ctrl+\ is the attach's own detach chord and never reaches the
     /// program through it: hand the key to the program through the core.
     static func sendDetachChord(to id: UUID) {
-        let process = hc(["keys", terminalName(for: id), "ctrl+\\"], home: realHome, path: hcPath)
+        let process = server(["keys", terminalName(for: id), "ctrl+\\"], home: realHome, path: serverPath)
         process.standardOutput = FileHandle.nullDevice
         DispatchQueue.global(qos: .userInteractive).async { try? process.run() }
     }
@@ -440,7 +453,7 @@ private final class LineBuffer: @unchecked Sendable {
 
 /// The core's event stream, turned into what Enso tracks per tab. A tab's
 /// program is not Enso's child, so the process table cannot say what it
-/// runs or where; the core can. One `hc events` child feeds every
+/// runs or where; the core can. One `enso events` child feeds every
 /// tab's folder and foreground program into the store.
 @MainActor
 final class BoxEvents {
@@ -464,12 +477,12 @@ final class BoxEvents {
     func start(store: TerminalSessionStore) {
         self.store = store
         guard process == nil else { return }
-        guard FileManager.default.isExecutableFile(atPath: BoxTabs.hcPath) else {
+        guard FileManager.default.isExecutableFile(atPath: BoxTabs.serverPath) else {
             // Not installed yet: look again later, so installing it is enough.
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { BoxEvents.shared.start(store: store) }
             return
         }
-        let process = BoxTabs.hc(["events", "--json"], home: BoxTabs.realHome, path: BoxTabs.hcPath)
+        let process = BoxTabs.server(["events", "--json"], home: BoxTabs.realHome, path: BoxTabs.serverPath)
         let pipe = Pipe()
         process.standardOutput = pipe
         let buffer = LineBuffer()
