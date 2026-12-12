@@ -6,13 +6,17 @@
 	     Services entry (right-click a folder → New Enso Terminal Here).
 	     Mirrors Ghostty's declaration — Finder reliably surfaces the
 	     NSSendTypes/NSFilenamesPboardType form. -->
-	<!-- Sparkle: enso-appcast.xml is uploaded as an asset on each GitHub
-	     release; "latest" always serves the newest one. Checks are automatic,
-	     installs are user-driven from the sidebar update card. The name is
-	     deliberately not appcast.xml so pre-rename Bloom installs, whose feed
-	     redirects into this repo, never see updates they can't install. -->
+	<!-- Sparkle: the feed lives on our own domain. enso.sh/appcast.xml
+	     redirects to enso-appcast.xml on the latest GitHub release, so the
+	     repo can move without stranding installed builds: only the redirect
+	     on the enso.sh server changes. enso-appcast.xml is uploaded as an
+	     asset on each GitHub release; "latest" always serves the newest one.
+	     Checks are automatic, installs are user-driven from the sidebar
+	     update card. The asset is deliberately not named appcast.xml so
+	     pre-rename Bloom installs, whose feed redirects into this repo, never
+	     see updates they can't install. -->
 	<key>SUFeedURL</key>
-	<string>https://github.com/amanfromsolan/enso/releases/latest/download/enso-appcast.xml</string>
+	<string>https://enso.sh/appcast.xml</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUPublicEDKey</key>

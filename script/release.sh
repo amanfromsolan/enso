@@ -9,7 +9,8 @@
 #           release, so the stable feed
 #           https://github.com/<repo>/releases/latest/download/enso-appcast.xml
 #           picks it up via GitHub's "latest" redirect (which skips
-#           prereleases).
+#           prereleases). Apps read it through https://enso.sh/appcast.xml,
+#           a redirect on the enso.sh server to that URL.
 #   next    X.Y.Z-next.N   e.g. 0.10.0-next.1  (1 <= N <= 98)
 #           ReleaseNext configuration -> "Enso Next.app"
 #           (com.amanchaudhary.enso.next), Enso-Next-<version>.dmg,
@@ -23,7 +24,13 @@
 #                re-uploads (--clobber) the DMG and enso-next-appcast.xml
 #                onto it, so the fixed next feed URL
 #                https://github.com/<repo>/releases/download/next/enso-next-appcast.xml
-#                always serves the newest appcast.
+#                always serves the newest appcast. Apps read it through
+#                https://enso.sh/appcast-next.xml, a redirect to that URL.
+#
+# If the repo ever moves, update REPO below and the two redirects on the
+# enso.sh server (see the enso-site README); shipped builds only know the
+# enso.sh URLs. 0.11.5 and earlier have the GitHub URLs baked in and rely on
+# GitHub's repo redirect instead.
 #
 # Build number (CFBundleVersion) formula, both channels:
 #   major*1000000 + minor*10000 + patch*100 + n
