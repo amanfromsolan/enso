@@ -1215,6 +1215,9 @@ struct PaletteBlurBackdrop: NSViewRepresentable {
 /// black-gradient blur card in front of a hollow blurred ring, separated
 /// from the terminal by a diffused slab at the very back instead of a scrim.
 struct PaletteCardChrome: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    private var dark: Bool { colorScheme == .dark }
+
     func body(content: Content) -> some View {
         content
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1234,8 +1237,11 @@ struct PaletteCardChrome: ViewModifier {
                                 )
                             )
                     )
-                    .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
-                    .shadow(color: .black.opacity(0.65), radius: 70, y: 30)
+                    // Same depth as the floating sidebar: a tight contact
+                    // shadow plus a soft lift, lighter on light terminals
+                    // where a heavy black halo reads as a smudge.
+                    .shadow(color: .black.opacity(dark ? 0.4 : 0.18), radius: 4, y: 2)
+                    .shadow(color: .black.opacity(dark ? 0.45 : 0.22), radius: 36, y: 16)
             )
             .padding(3)
             .background(
@@ -1250,11 +1256,14 @@ struct PaletteCardChrome: ViewModifier {
                     )
             )
             .background(
+                // The diffused slab that lifts the card off the terminal.
+                // Kept faint: at full strength it reads as a dark smudge,
+                // especially on light terminals.
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color.black.opacity(0.55))
-                    .padding(-28)
-                    .blur(radius: 55)
-                    .offset(y: 22)
+                    .fill(Color.black.opacity(dark ? 0.25 : 0.08))
+                    .padding(-16)
+                    .blur(radius: 40)
+                    .offset(y: 16)
             )
     }
 }
