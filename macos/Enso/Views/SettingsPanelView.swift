@@ -104,14 +104,18 @@ struct SettingsPanelView: View {
             // App identity: bundle name + version, so each channel signs
             // itself — "Enso Dev", "Enso Next", or plain "Enso". Version in
             // monospace so the digits sit steady.
-            VStack(alignment: .leading, spacing: 1) {
-                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Enso")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.text(0.55))
-                Text(UpdateController.shared.currentVersion)
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(Theme.text(0.32))
-                    .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Enso")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.text(0.55))
+                    Text(UpdateController.shared.currentVersion)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(Theme.text(0.32))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                RepositoryLink()
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 2)
@@ -182,6 +186,30 @@ struct SettingsPanelView: View {
         // top edge, not from the safe area below it.
         .ignoresSafeArea(edges: .top)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The rail footer's quiet way out to the source (#65).
+private struct RepositoryLink: View {
+    private static let url = URL(string: "https://github.com/amanfromsolan/enso")!
+
+    @State private var hovering = false
+
+    var body: some View {
+        Link(destination: Self.url) {
+            HStack(spacing: 3) {
+                Text("GitHub")
+                    .font(.system(size: 11, weight: .medium))
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .foregroundStyle(Theme.text(hovering ? 0.9 : 0.55))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("View Enso on GitHub")
+        .accessibilityLabel("View Enso on GitHub")
     }
 }
 

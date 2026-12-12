@@ -1,4 +1,5 @@
 import AppKit
+import GhosttyKit
 
 /// Keeps one live GhosttySurfaceView per session so switching sessions in
 /// the sidebar reattaches the same running shell instead of spawning a new one.
@@ -55,16 +56,25 @@ final class GhosttySurfaceManager {
         return view
     }
 
+    /// Includes detached tabs so switching back never reveals a stale theme.
+    func setColorScheme(_ scheme: ghostty_color_scheme_e) {
+        for view in views.values {
+            if let surface = view.surface {
+                ghostty_surface_set_color_scheme(surface, scheme)
+            }
+        }
+    }
+
     /// The live view for a session, if one was already created.
     func existingView(for sessionID: TerminalSession.ID) -> GhosttySurfaceView? {
         views[sessionID]
     }
 
-    /// The live font size of a session's surface, nil when no surface
+    /// The zoomed font size of a session's surface, nil when no surface
     /// exists (or it runs at the config default). Read at sleep time so
     /// the wake can respawn at the same zoom.
     func fontSize(for sessionID: TerminalSession.ID) -> Float? {
-        views[sessionID]?.currentFontSize
+        views[sessionID]?.zoomedFontSize
     }
 
     /// Hands the keyboard back to a session's terminal after a modal or
