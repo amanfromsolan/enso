@@ -447,6 +447,38 @@ final class EnsoServerEvents {
         }
         guard (try? process.run()) != nil else { return }
         self.process = process
+        if titleTimer == nil {
+            titleTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+                DispatchQueue.main.async { EnsoServerEvents.shared.syncTitles() }
+            }
+        }
+    }
+
+    /// What `enso ls` shows as a terminal's title: the tab's, kept on it as a label.
+    private static let titleLabel = "enso.title"
+    private var titleTimer: Timer?
+    /// Terminal name → the title last sent for it.
+    private var sentTitles: [String: String] = [:]
+
+    /// Sends each tab's title to its terminal when it changed. Titles can
+    /// change many times a second (a spinner in one), so this looks every few
+    /// seconds rather than following each change.
+    private func syncTitles() {
+        guard let store else { return }
+        let live = Set(names.values)
+        sentTitles = sentTitles.filter { live.contains($0.key) }
+        for session in store.spaces.flatMap(\.sessions) {
+            let name = EnsoServer.terminalName(for: session.id)
+            guard live.contains(name), sentTitles[name] != session.title else { continue }
+            sentTitles[name] = session.title
+            let label = EnsoServer.server(
+                ["label", name, "\(Self.titleLabel)=\(session.title)"],
+                home: EnsoServer.realHome, path: EnsoServer.serverPath
+            )
+            label.standardOutput = FileHandle.nullDevice
+            label.standardError = FileHandle.nullDevice
+            try? label.run()
+        }
     }
 
     /// What the tab's terminal has in the foreground, as the resolver would
