@@ -30,7 +30,10 @@
 # If the repo ever moves, update REPO below and the two redirects on the
 # enso.sh server (see the enso-site README); shipped builds only know the
 # enso.sh URLs. 0.11.5 and earlier have the GitHub URLs baked in and rely on
-# GitHub's repo redirect instead.
+# GitHub's repo redirect instead: the repo moved from amanfromsolan/enso to
+# enso-hq/enso in Dec 2026, and those builds still ask for the old path.
+# Never create a new repo at amanfromsolan/enso, or that redirect stops and
+# they lose their update feed.
 #
 # Build number (CFBundleVersion) formula, both channels:
 #   major*1000000 + minor*10000 + patch*100 + n
@@ -55,7 +58,7 @@ cd "$(dirname "$0")/.."
 VERSION="${1:?usage: script/release.sh <version> [--skip-notarize]}"
 IDENTITY="Developer ID Application: Aman Chaudhary (HFXABN57R2)"
 PROFILE="enso-notary"
-REPO="amanfromsolan/enso"
+REPO="enso-hq/enso"
 BUILD_DIR="build/release"
 
 # Strict version validation + channel detection: X.Y.Z is stable,

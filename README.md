@@ -5,7 +5,7 @@
   <p>
     <img src="https://img.shields.io/badge/platform-macOS-6fa8ff" alt="macOS" />
     <img src="https://img.shields.io/badge/built%20on-libghostty-ff7eb6" alt="libghostty" />
-    <img src="https://img.shields.io/github/v/release/amanfromsolan/enso?color=ffb454&label=release" alt="latest release" />
+    <img src="https://img.shields.io/github/v/release/enso-hq/enso?color=ffb454&label=release" alt="latest release" />
   </p>
 </div>
 
@@ -15,7 +15,7 @@ Enso is a native macOS terminal. Tabs show what's actually running in them, with
 
 ## Download
 
-**[⬇ Download Enso.dmg](https://github.com/amanfromsolan/enso/releases/latest)** — signed & notarized, no security prompts. Drag to Applications, open, done.
+**[⬇ Download Enso.dmg](https://github.com/enso-hq/enso/releases/latest)** — signed & notarized, no security prompts. Drag to Applications, open, done.
 
 > ⚠️ Enso is pre-1.0 — expect breaking changes between releases.
 

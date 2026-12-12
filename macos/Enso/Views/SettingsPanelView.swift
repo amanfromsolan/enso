@@ -191,7 +191,7 @@ struct SettingsPanelView: View {
 
 /// The rail footer's quiet way out to the source (#65).
 private struct RepositoryLink: View {
-    private static let url = URL(string: "https://github.com/amanfromsolan/enso")!
+    private static let url = URL(string: "https://github.com/enso-hq/enso")!
 
     @State private var hovering = false
 
