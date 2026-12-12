@@ -125,6 +125,12 @@ xcodebuild -project macos/Enso.xcodeproj -scheme Enso -configuration "$CONFIGURA
 echo "==> Bundling release notes into the app"
 python3 script/release_notes.py "$NOTES_MD" > "$APP/Contents/Resources/ReleaseNotes.html"
 
+# Tabs run in Enso Server. The app carries it, signed as itself
+# (com.amanchaudhary.enso.server), and installs it on launch. Embedded
+# before the app is signed so the app's seal covers it.
+echo "==> Embedding Enso Server"
+script/embed_server.sh "$APP" "$IDENTITY"
+
 # Sparkle's nested helpers ship with upstream signatures; the notary service
 # requires every executable be signed by our Developer ID with a secure
 # timestamp. Re-sign inside-out (helpers -> framework -> app) so each outer

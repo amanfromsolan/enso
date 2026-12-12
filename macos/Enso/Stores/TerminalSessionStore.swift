@@ -1055,9 +1055,7 @@ final class TerminalSessionStore: ObservableObject {
 
         for id in sessionIDs {
             GhosttySurfaceManager.shared.closeSurface(for: id)
-            #if ENSO_DEVTOOLS
-            BoxTabs.closed(id)
-            #endif
+            EnsoServer.closed(id)
         }
         if persistToDisk, !stateFileIsReadOnly {
             // A closed tab can never resume its agent conversation — but
@@ -1173,9 +1171,7 @@ final class TerminalSessionStore: ObservableObject {
             // shell dies so the wake can respawn at the same size.
             let fontSize = GhosttySurfaceManager.shared.fontSize(for: id)
             GhosttySurfaceManager.shared.closeSurface(for: id)
-            #if ENSO_DEVTOOLS
-            BoxTabs.slept(id)
-            #endif
+            EnsoServer.slept(id)
             // A sleeping tab's attention banner leads nowhere; drop it with
             // the dot.
             onAttentionCleared?(id)
@@ -1420,17 +1416,15 @@ final class TerminalSessionStore: ObservableObject {
         surfaceView.onSurfaceClose = { [weak self] in
             self?.close(sessionID: sessionID)
         }
-        #if ENSO_DEVTOOLS
         surfaceView.onChildExited = { [weak self] in
             // The attach ended: the shell exited, or the core lost the terminal.
-            if BoxTabs.takeLost(sessionID) {
+            if EnsoServer.takeLost(sessionID) {
                 self?.rebuildLostTerminal(sessionID)
             } else {
                 self?.close(sessionID: sessionID)
             }
         }
-        surfaceView.onDetachChord = { BoxTabs.sendDetachChord(to: sessionID) }
-        #endif
+        surfaceView.onDetachChord = { EnsoServer.sendDetachChord(to: sessionID) }
         surfaceView.onFocusGained = { [weak self] in
             self?.paneFocusDidGain(sessionID)
         }
@@ -1709,14 +1703,9 @@ final class TerminalSessionStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.foregroundCheckDelay) { [weak self] in
             guard let self else { return }
             self.pendingForegroundChecks.remove(sessionID)
-            #if ENSO_DEVTOOLS
             // A tab's program is not this app's descendant: the core, not
             // the process table, says what is in its foreground.
-            let resolution = BoxEvents.shared.resolution(for: sessionID)
-            #else
-            let resolution = ForegroundProcessResolver.shared
-                .resolveForeground(forSessionMarker: ForegroundProcessResolver.marker(forTab: sessionID))
-            #endif
+            let resolution = EnsoServerEvents.shared.resolution(for: sessionID)
             // Compute first, publish only on change: update() mutates
             // @Published state and re-renders the sidebar and header, so a
             // no-op detection — the steady state for a long-running agent
@@ -1728,7 +1717,6 @@ final class TerminalSessionStore: ObservableObject {
         }
     }
 
-    #if ENSO_DEVTOOLS
     /// The core lost this tab's terminal (its holder died). Give the tab a
     /// new one the way a sleep and wake would, without the sleeping state:
     /// note the agent that was running, drop the dead surface, mount a
@@ -1762,7 +1750,6 @@ final class TerminalSessionStore: ObservableObject {
         update(sessionID) { $0.runningProcess = detected }
         save()
     }
-    #endif
 
     /// Shells commonly report the cwd as the title — sometimes pre-shortened
     /// by ghostty to "…/a/b/c" — which makes tab names span the whole path.

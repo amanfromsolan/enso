@@ -46,15 +46,13 @@ final class GhosttySurfaceManager {
         #endif
         environment[ForegroundProcessResolver.sessionMarkerKey] = ForegroundProcessResolver.marker(forTab: session.id)
         var command: String?
-        #if ENSO_DEVTOOLS
         // The program lives in Enso Server and the surface only attaches. A
         // terminal that is still running needs nothing typed; a missing one
         // (reboot, slept tab) starts fresh, and what is typed here reaches
         // its new shell through the attach.
-        command = BoxTabs.attachCommand()
-        if BoxTabs.isLive(session.id) { initialInput = nil }
-        environment.merge(BoxTabs.environment(for: session)) { _, box in box }
-        #endif
+        command = EnsoServer.attachCommand()
+        if EnsoServer.isLive(session.id) { initialInput = nil }
+        environment.merge(EnsoServer.environment(for: session)) { _, box in box }
         let view = GhosttySurfaceView(
             workingDirectory: session.workingDirectory,
             environmentVariables: environment,

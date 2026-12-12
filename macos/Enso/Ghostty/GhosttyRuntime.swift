@@ -335,7 +335,6 @@ final class GhosttyRuntime {
             }
             return true
 
-        #if ENSO_DEVTOOLS
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
             // A surface started with a command waits for a key once that
             // command ends. Here the command is the attach to the tab's core
@@ -354,7 +353,6 @@ final class GhosttyRuntime {
                 }
             }
             return true
-        #endif
 
         case GHOSTTY_ACTION_QUIT:
             Task { @MainActor in
