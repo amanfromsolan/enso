@@ -347,7 +347,11 @@ final class GhosttyRuntime {
             else { return false }
             let view = Unmanaged<GhosttySurfaceView>.fromOpaque(userdata).takeUnretainedValue()
             Task { @MainActor in
-                view.surfaceDidRequestClose()
+                if let onChildExited = view.onChildExited {
+                    onChildExited()
+                } else {
+                    view.surfaceDidRequestClose()
+                }
             }
             return true
         #endif

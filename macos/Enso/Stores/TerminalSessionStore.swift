@@ -1420,6 +1420,17 @@ final class TerminalSessionStore: ObservableObject {
         surfaceView.onSurfaceClose = { [weak self] in
             self?.close(sessionID: sessionID)
         }
+        #if ENSO_DEVTOOLS
+        surfaceView.onChildExited = { [weak self] in
+            // The attach ended: the shell exited, or the core lost the terminal.
+            if BoxTabs.takeLost(sessionID) {
+                self?.rebuildLostTerminal(sessionID)
+            } else {
+                self?.close(sessionID: sessionID)
+            }
+        }
+        surfaceView.onDetachChord = { BoxTabs.sendDetachChord(to: sessionID) }
+        #endif
         surfaceView.onFocusGained = { [weak self] in
             self?.paneFocusDidGain(sessionID)
         }
@@ -1718,6 +1729,26 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     #if ENSO_DEVTOOLS
+    /// The core lost this tab's terminal (its holder died). Give the tab a
+    /// new one the way a sleep and wake would, without the sleeping state:
+    /// note the agent that was running, drop the dead surface, mount a
+    /// fresh one, which types the agent's restore into the new shell.
+    func rebuildLostTerminal(_ sessionID: TerminalSession.ID) {
+        guard let session = sessions.first(where: { $0.id == sessionID }), !session.isSleeping else { return }
+        if persistToDisk, !stateFileIsReadOnly {
+            let agent = session.runningProcess.flatMap { process in
+                AgentSessionAdapterRegistry.all.contains { $0.agentID == process.rawValue } ? process : nil
+            }
+            AgentSessionStore.shared.recordSleep(forTab: sessionID, agent: agent)
+        }
+        let fontSize = GhosttySurfaceManager.shared.fontSize(for: sessionID)
+        GhosttySurfaceManager.shared.closeSurface(for: sessionID)
+        update(sessionID) { $0.runningProcess = nil }
+        if let live = sessions.first(where: { $0.id == sessionID }) {
+            mountWokenSurface(for: live, fontSize: fontSize)
+        }
+    }
+
     /// A tab's folder and foreground program, as the core reports them.
     func applyBoxForeground(
         _ sessionID: TerminalSession.ID,

@@ -12,6 +12,12 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     var onTitleChange: ((String) -> Void)?
     var onPwdChange: ((String) -> Void)?
     var onSurfaceClose: (() -> Void)?
+    #if ENSO_DEVTOOLS
+    /// The surface's command ended. Unset, that closes the tab.
+    var onChildExited: (() -> Void)?
+    /// Takes ctrl+\ instead of the surface, where the attach would eat it.
+    var onDetachChord: (() -> Void)?
+    #endif
     /// Fired when the surface becomes first responder — clicking a pane in
     /// a split layout syncs the sidebar selection to that pane's tab.
     var onFocusGained: (() -> Void)?
@@ -324,6 +330,14 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
             super.keyDown(with: event)
             return
         }
+        #if ENSO_DEVTOOLS
+        if let onDetachChord,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control,
+           event.charactersIgnoringModifiers == "\\" {
+            onDetachChord()
+            return
+        }
+        #endif
 
         // Round-trip through NSTextInputClient so dead keys, IME, and
         // modifier translation behave like a native text view.

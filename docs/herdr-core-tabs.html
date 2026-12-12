@@ -67,13 +67,13 @@
   <p class="meta">Branch <code>herdr-experiment</code> · dev build only · tested on the Mac Studio, 12 December 2026 · herdr-core 0.1.23</p>
 
   <div class="verdict">
-    <p><b>The swap holds up.</b> With every tab running in the core, all 17 scripted checks pass. The pass found five real problems along the way; all five are fixed and re-tested.</p>
-    <p>What it cannot tell you is how it feels. Nothing here was typed on a real keyboard or clicked with a mouse, and remote machines are untested.</p>
+    <p><b>The swap holds up.</b> With every tab running in the core, all 23 scripted checks pass. Two rounds found nine real problems; all nine are fixed and re-tested.</p>
+    <p>What it cannot tell you is how it feels. Keys and clicks were sent by script, not by hand, and remote machines are untested.</p>
   </div>
   <div class="counts">
-    <div class="count"><b>17</b><span>checks passing</span></div>
-    <div class="count"><b>5</b><span>problems found and fixed</span></div>
-    <div class="count"><b>5</b><span>known limits, not fixed</span></div>
+    <div class="count"><b>23</b><span>checks passing</span></div>
+    <div class="count"><b>9</b><span>problems found and fixed</span></div>
+    <div class="count"><b>0</b><span>known limits left open</span></div>
   </div>
 
   <h2>How it was tested</h2>
@@ -101,6 +101,12 @@
     <tr><td>Split, close, sleep, wake</td><td><span class="tag pass">Pass</span></td><td>Split made a second terminal; close and sleep ended theirs; wake started a new one in the same folder.</td></tr>
     <tr><td>Core not installed</td><td><span class="tag pass">Pass</span></td><td>The tab showed the error and closed on return. No plain shell.</td></tr>
     <tr><td>Claude Code</td><td><span class="tag pass">Pass</span></td><td>Detected and named. Same process before and after quit and relaunch. Relaunched after every terminal was lost.</td></tr>
+    <tr><td>Conversation after a holder crash</td><td><span class="tag fixed">Pass after fix</span></td><td>With a Claude tab on screen, the holder was killed. The tab came back running <code>claude --resume</code> with the same conversation showing.</td></tr>
+    <tr><td>Ctrl+\</td><td><span class="tag fixed">Pass after fix</span></td><td>A real key event stopped a running <code>sleep</code> with "quit", as in a plain terminal.</td></tr>
+    <tr><td>Terminal type</td><td><span class="tag fixed">Pass after fix</span></td><td>Programs see <code>xterm-ghostty</code> with Ghostty's own terminal description. btop and Claude drew correctly with it.</td></tr>
+    <tr><td>bash and fish</td><td><span class="tag fixed">Pass after fix</span></td><td>bash 5 and fish 4.9 track the folder, the running program and the tab title, and <code>claude</code> resolves to Enso's shim. The system's bash 3.2 gets no title, as in Ghostty itself, but tracks the rest.</td></tr>
+    <tr><td>Ghostty extras</td><td><span class="tag pass">Pass</span></td><td>Coloured curly, double, dotted and dashed underlines, and an inline image, all drew.</td></tr>
+    <tr><td>Mouse</td><td><span class="tag pass">Pass</span></td><td>Clicks reached the program at the right cell (column 25 row 9, column 50 row 18), and opened btop's menu.</td></tr>
   </table>
   </div>
 
@@ -134,22 +140,31 @@
     <p><b>Now:</b> the tab waits for the core to answer before deciding.</p>
   </div>
 
-  <h2>Known limits</h2>
-  <div class="scroll">
-  <table>
-    <tr><th>Limit</th><th>Status</th><th>Detail</th></tr>
-    <tr><td>Agents after a holder crash</td><td><span class="tag open">Open</span></td><td>A tab that was on screen gets a plain shell; the agent is not relaunched in it.</td></tr>
-    <tr><td>Conversation resume</td><td><span class="tag open">Not re-checked</span></td><td>This pass saw Claude relaunch after a loss, but with a new session, because the test session had no messages. Resuming a real conversation passed in the earlier round only.</td></tr>
-    <tr><td>Ctrl+\</td><td><span class="tag open">Open</span></td><td>It is the core's detach key. The tab reattaches at once, but the key never reaches the program.</td></tr>
-    <tr><td>Terminal type</td><td><span class="tag open">Open</span></td><td>Programs see <code>xterm-256color</code>, not Ghostty's own type. Truecolor and curly underlines still worked.</td></tr>
-    <tr><td>Shells other than zsh</td><td><span class="tag open">Open</span></td><td>Folder tracking and agent shims are wired for zsh only.</td></tr>
-  </table>
+  <div class="fix">
+    <h3>6. A holder crash left agents stopped</h3>
+    <p><b>Before:</b> a tab on screen got a plain shell and the agent stayed gone.</p>
+    <p><b>Now:</b> Enso rebuilds the tab the way a wake does, which types the agent's resume command. Checked with a real Claude conversation.</p>
+  </div>
+  <div class="fix">
+    <h3>7. Ctrl+\ never reached the program</h3>
+    <p><b>Why:</b> it is the core's detach key and the attach has no option to change it.</p>
+    <p><b>Now:</b> Enso takes that key itself and hands it to the program through the core.</p>
+  </div>
+  <div class="fix">
+    <h3>8. Programs saw a generic terminal type</h3>
+    <p><b>Before:</b> <code>xterm-256color</code>, so programs that look for Ghostty fell back to plainer output.</p>
+    <p><b>Now:</b> the shell is started with <code>xterm-ghostty</code> and Ghostty's terminal description, as in a plain tab.</p>
+  </div>
+
+  <div class="fix">
+    <h3>9. Only zsh was wired up</h3>
+    <p><b>Before:</b> other shells got no shell integration, and fish and the system's bash did not find Enso's agent shims.</p>
+    <p><b>Now:</b> bash and fish are handed the integration the way Ghostty hands it over, and the shims lead the search path for every shell.</p>
   </div>
 
   <h2>Not tested</h2>
   <ul>
-    <li>A real keyboard, mouse, selection, copy and paste, and text input methods.</li>
-    <li>Images drawn in the terminal.</li>
+    <li>A person at the keyboard and mouse: typing feel, selection by dragging, copy and paste, and text input methods.</li>
     <li>Remote machines over SSH.</li>
     <li>A real reboot. Losing every terminal was simulated by killing the holder.</li>
     <li>Enso crashing instead of quitting. In one run where Enso was killed, Claude was not relaunched afterwards.</li>
@@ -168,6 +183,11 @@
     <figure><a href="herdr-core-tabs/10-after-holder-crash.png"><img src="herdr-core-tabs/10-after-holder-crash.png" alt="Tabs still listed with a new prompt after the holder was killed" loading="lazy"></a><figcaption><b>After a holder crash</b>Tabs kept, new shell.</figcaption></figure>
     <figure><a href="herdr-core-tabs/12-split.png"><img src="herdr-core-tabs/12-split.png" alt="Two terminals side by side" loading="lazy"></a><figcaption><b>Split</b>Two core terminals side by side.</figcaption></figure>
     <figure><a href="herdr-core-tabs/13-hc-missing.png"><img src="herdr-core-tabs/13-hc-missing.png" alt="A tab showing that hc is not installed" loading="lazy"></a><figcaption><b>Core not installed</b>The error shown in the tab.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/16-ghostty-extras.png"><img src="herdr-core-tabs/16-ghostty-extras.png" alt="Styled underlines and a small gradient image in a tab" loading="lazy"></a><figcaption><b>Ghostty extras</b>Underline styles and an inline image.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/19-claude-conversation.png"><img src="herdr-core-tabs/19-claude-conversation.png" alt="Claude Code with one short exchange" loading="lazy"></a><figcaption><b>Claude, before the crash</b>One short exchange.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/20-claude-resumed-after-holder-crash.png"><img src="herdr-core-tabs/20-claude-resumed-after-holder-crash.png" alt="The same Claude conversation after the holder was killed" loading="lazy"></a><figcaption><b>Claude, after the crash</b>Same conversation, resumed.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/21-bash.png"><img src="herdr-core-tabs/21-bash.png" alt="A bash prompt in a tab" loading="lazy"></a><figcaption><b>bash 5</b>Folder and program tracked.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/22-fish.png"><img src="herdr-core-tabs/22-fish.png" alt="A fish prompt in a tab" loading="lazy"></a><figcaption><b>fish</b>Shim found, folder tracked.</figcaption></figure>
     <figure><a href="herdr-core-tabs/14a-claude-running.png"><img src="herdr-core-tabs/14a-claude-running.png" alt="Claude Code running in a tab" loading="lazy"></a><figcaption><b>Claude running</b>Detected and named.</figcaption></figure>
     <figure><a href="herdr-core-tabs/14-claude-resumed-after-loss.png"><img src="herdr-core-tabs/14-claude-resumed-after-loss.png" alt="Claude Code relaunched in the same tab" loading="lazy"></a><figcaption><b>Claude after a loss</b>Relaunched in a new terminal.</figcaption></figure>
   </div>

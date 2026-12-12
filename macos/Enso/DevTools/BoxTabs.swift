@@ -16,6 +16,7 @@ enum BoxTabs {
     static let cwdKey = "ENSO_BOX_CWD"
     static let homeKey = "ENSO_BOX_HOME"
     static let resourcesKey = "ENSO_BOX_RESOURCES"
+    static let lostKey = "ENSO_BOX_LOST"
 
     /// Read by the quit guard: with every program in the core, a quit only
     /// detaches, so it never asks.
@@ -88,15 +89,45 @@ enum BoxTabs {
           done
           return 3
         }
-        start() {
-          ERR=$(limit 30 "$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env \\
-            ENSO_TAB_ID="$ENSO_TAB_ID" ENSO_SHIM_DIR="$ENSO_SHIM_DIR" ENSO_SESSIONS_DIR="$ENSO_SESSIONS_DIR" \\
-            GHOSTTY_RESOURCES_DIR="$\(resourcesKey)" GHOSTTY_SHELL_FEATURES="cursor,title" \\
-            ZDOTDIR="$\(resourcesKey)/shell-integration/zsh" \\
-            "${SHELL:-/bin/zsh}" -l 2>&1 >/dev/null) || live || fail "hc could not start a terminal: $ERR"
-        }
+        # What runs in the core: the user's shell with Enso's shell
+        # integration and agent shims, so titles, folders and agent sessions
+        # are reported through the attach as they are for a plain shell.
+        R="$\(resourcesKey)"
+        SH="${ENSO_BOX_SHELL:-${SHELL:-/bin/zsh}}"
+        set -- ENSO_TAB_ID="$ENSO_TAB_ID" ENSO_SHIM_DIR="$ENSO_SHIM_DIR" ENSO_SESSIONS_DIR="$ENSO_SESSIONS_DIR" \\
+          GHOSTTY_RESOURCES_DIR="$R" GHOSTTY_SHELL_FEATURES="cursor,title"
+        # The core names a generic terminal type. The screen is Ghostty at
+        # both ends, so name Ghostty's own, as a plain tab does.
+        TI="${TERMINFO:-${R%/*}/terminfo}"
+        [ -e "$TI/78/xterm-ghostty" ] && set -- "$@" TERM=xterm-ghostty TERMINFO="$TI"
+        # The shims lead the search path from the start, as in a plain tab.
+        # zsh and bash put them back after the user's own files run; a shell
+        # with no such hook (fish, the system's bash) keeps this order.
+        [ -d "$ENSO_SHIM_DIR" ] && set -- "$@" PATH="$ENSO_SHIM_DIR:$PATH"
+        # Each shell is handed the integration the way Ghostty hands it over.
+        case "${SH##*/}" in
+          zsh)
+            [ -n "${ZDOTDIR:-}" ] && set -- "$@" GHOSTTY_ZSH_ZDOTDIR="$ZDOTDIR"
+            set -- "$@" ZDOTDIR="$R/shell-integration/zsh" "$SH" -l ;;
+          bash)
+            # The script needs bash 4; the system's 3.2 runs without it.
+            if "$SH" -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
+              set -- "$@" ENV="$R/shell-integration/bash/ghostty.bash" GHOSTTY_BASH_INJECT=1 \\
+                HISTFILE="$HOME/.bash_history" "$SH" --posix -l
+            else
+              set -- "$@" "$SH" -l
+            fi ;;
+          fish)
+            set -- "$@" XDG_DATA_DIRS="$R/shell-integration:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \\
+              GHOSTTY_SHELL_INTEGRATION_XDG_DIR="$R/shell-integration" "$SH" -l ;;
+          *) set -- "$@" "$SH" -l ;;
+        esac
         [ -x "$HC" ] || fail "hc is not installed at $HC"
-        live || start
+        rm -f "$\(lostKey)"
+        if ! live; then
+          ERR=$(limit 30 "$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env "$@" 2>&1 >/dev/null) \\
+            || live || fail "hc could not start a terminal: $ERR"
+        fi
         # The detach chord (ctrl+\\) ends the attach but not the program, and a
         # tab has nothing to detach to: attach again for as long as it lives.
         while :; do
@@ -104,7 +135,9 @@ enum BoxTabs {
           case $? in
             0) "$HC" attach --history 5000 "$NAME" 2>/dev/null || sleep 1 ;;
             1) exit 0 ;;
-            2) printf '\\n[The core lost this terminal. Starting a new one.]\\n'; start ;;
+            # Lost with the core's holder. Leave a note and end: Enso then
+            # rebuilds the tab as it does on wake, agent included.
+            2) : > "$\(lostKey)"; exit 0 ;;
             *) fail "The core is not answering." ;;
           esac
         done
@@ -121,11 +154,21 @@ enum BoxTabs {
 
     /// What a tab's surface needs on top of the usual spawn environment.
     static func environment(for session: TerminalSession) -> [String: String] {
+        var environment = base(for: session)
+        // `-EnsoBoxShell <path>`: try another shell without changing the account's.
+        if let shell = UserDefaults.standard.string(forKey: "EnsoBoxShell"), !shell.isEmpty {
+            environment["ENSO_BOX_SHELL"] = shell
+        }
+        return environment
+    }
+
+    private static func base(for session: TerminalSession) -> [String: String] {
         [
             nameKey: terminalName(for: session.id),
             cwdKey: (session.workingDirectory as NSString).expandingTildeInPath,
             homeKey: realHome,
             resourcesKey: ProcessInfo.processInfo.environment["GHOSTTY_RESOURCES_DIR"] ?? "",
+            lostKey: lostMarker(for: session.id),
         ]
     }
 
@@ -175,6 +218,28 @@ enum BoxTabs {
         let process = hc(["kill", terminalName(for: id)], home: realHome, path: hcPath)
         process.standardOutput = FileHandle.nullDevice
         DispatchQueue.global(qos: .utility).async { try? process.run() }
+    }
+
+    /// Where the attach script notes that the core lost the tab's terminal.
+    private static func lostMarker(for id: UUID) -> String {
+        FileManager.default.temporaryDirectory.appendingPathComponent("enso-box-lost-" + terminalName(for: id)).path
+    }
+
+    /// Whether the tab's attach ended because its terminal was lost, not
+    /// because its shell exited. Reading the note removes it.
+    static func takeLost(_ id: UUID) -> Bool {
+        let path = lostMarker(for: id)
+        guard FileManager.default.fileExists(atPath: path) else { return false }
+        try? FileManager.default.removeItem(atPath: path)
+        return true
+    }
+
+    /// Ctrl+\ is the attach's own detach chord and never reaches the
+    /// program through it: hand the key to the program through the core.
+    static func sendDetachChord(to id: UUID) {
+        let process = hc(["keys", terminalName(for: id), "ctrl+\\"], home: realHome, path: hcPath)
+        process.standardOutput = FileHandle.nullDevice
+        DispatchQueue.global(qos: .userInteractive).async { try? process.run() }
     }
 
     /// A closed tab ends its program in the core; a quit never calls this.
@@ -280,6 +345,25 @@ enum BoxTabs {
                         }
                         key.action = GHOSTTY_ACTION_RELEASE
                         _ = ghostty_surface_key(surface, key)
+                    case "ctrlbackslash":
+                        // A real key event, through the view's own keyDown.
+                        if let view = selected.flatMap({ GhosttySurfaceManager.shared.existingView(for: $0) }),
+                           let event = NSEvent.keyEvent(
+                               with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+                               windowNumber: view.window?.windowNumber ?? 0, context: nil,
+                               characters: "\u{1C}", charactersIgnoringModifiers: "\\", isARepeat: false, keyCode: 42
+                           ) {
+                            view.keyDown(with: event)
+                        }
+                    case "click":
+                        // click <x> <y>: a left click at a point in the surface, from its top left.
+                        let point = words.dropFirst().compactMap { Double($0) }
+                        if point.count == 2,
+                           let surface = selected.flatMap({ GhosttySurfaceManager.shared.existingView(for: $0) })?.surface {
+                            ghostty_surface_mouse_pos(surface, point[0], point[1], GHOSTTY_MODS_NONE)
+                            _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, GHOSTTY_MODS_NONE)
+                            _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, GHOSTTY_MODS_NONE)
+                        }
                     case "resize":
                         let size = words.dropFirst().compactMap { Double($0) }
                         if size.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
