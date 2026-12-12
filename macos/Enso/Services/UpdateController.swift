@@ -211,12 +211,13 @@ final class UpdateController: NSObject, ObservableObject {
 
 extension UpdateController: @preconcurrency SPUUpdaterDelegate {
     /// The Next channel (bundle id suffix ".next") updates from its own
-    /// appcast on the rolling `next` GitHub release; stable falls through
-    /// (nil) to the SUFeedURL in Info.plist. Runtime override beats Info.plist
-    /// preprocessing: one plist serves every configuration.
+    /// appcast: enso.sh/appcast-next.xml, which redirects to
+    /// enso-next-appcast.xml on the rolling `next` GitHub release. Stable
+    /// falls through (nil) to the SUFeedURL in Info.plist. Runtime override
+    /// beats Info.plist preprocessing: one plist serves every configuration.
     func feedURLString(for updater: SPUUpdater) -> String? {
         guard Bundle.main.bundleIdentifier?.hasSuffix(".next") == true else { return nil }
-        return "https://github.com/amanfromsolan/enso/releases/download/next/enso-next-appcast.xml"
+        return "https://enso.sh/appcast-next.xml"
     }
 }
 
