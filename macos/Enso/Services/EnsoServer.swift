@@ -488,9 +488,31 @@ final class EnsoServerEvents {
             apply(params["data"] as? [String: Any], to: name)
         case "finished", "removed":
             if let name = names[address] { foregrounds[name] = nil }
+        case "labels":
+            let labels = (params["data"] as? [String: Any])?["labels"] as? [String: Any]
+            if let name = names[address], labels?[Self.showLabel] != nil { show(name) }
         default:
             break
         }
+    }
+
+    /// What `enso show <t>` sets on a terminal to ask for its tab.
+    private static let showLabel = "enso.show"
+
+    /// Brings that terminal's tab forward, then takes the request off the
+    /// terminal: the command waits for exactly that to report it happened.
+    private func show(_ name: String) {
+        guard let store,
+              let session = store.spaces.lazy.flatMap(\.sessions)
+                  .first(where: { EnsoServer.terminalName(for: $0.id) == name }),
+              store.reveal(session.id) else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let done = EnsoServer.server(
+            ["label", name, "\(Self.showLabel)="], home: EnsoServer.realHome, path: EnsoServer.serverPath
+        )
+        done.standardOutput = FileHandle.nullDevice
+        done.standardError = FileHandle.nullDevice
+        try? done.run()
     }
 
     private func record(_ terminal: [String: Any]) {
