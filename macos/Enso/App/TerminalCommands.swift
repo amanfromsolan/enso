@@ -66,6 +66,16 @@ struct TerminalCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
 
+            #if ENSO_DEVTOOLS
+            // Experiment: a tab whose shell lives in herdr-core and
+            // survives quitting Enso. Marked before its surface is made.
+            Button("New Box Tab (herdr)") {
+                store.createSession(workingDirectory: store.selectedSession?.workingDirectory)
+                if let id = store.selection { BoxTabs.mark(id) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            #endif
+
             Button("New Folder") {
                 store.createFolder()
             }

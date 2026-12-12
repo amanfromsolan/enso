@@ -63,6 +63,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         workingDirectory: String,
         environmentVariables: [String: String] = [:],
         initialInput: String? = nil,
+        command: String? = nil,
         fontSize: Float? = nil
     ) {
         // Non-zero initial frame so the renderer never sees empty bounds.
@@ -72,6 +73,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
             workingDirectory: workingDirectory,
             environmentVariables: environmentVariables,
             initialInput: initialInput,
+            command: command,
             fontSize: fontSize
         )
     }
@@ -94,6 +96,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         workingDirectory: String,
         environmentVariables: [String: String],
         initialInput: String?,
+        command: String?,
         fontSize: Float?
     ) {
         GhosttyRuntime.shared.ensureStarted()
@@ -130,6 +133,11 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
             // Typed into the PTY at spawn: a restored agent's resume command
             // shows up in the terminal exactly as if the user ran it.
             config.initial_input = cString(initialInput)
+        }
+
+        if let command, !command.isEmpty {
+            // Runs in place of the login shell (box tabs: an `hc attach`).
+            config.command = cString(command)
         }
 
         var envVars = environmentVariables
