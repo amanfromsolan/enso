@@ -49,6 +49,10 @@ enum BoxTabs {
         # integration and agent shims, so titles, folders and agent sessions
         # are reported through the attach.
         HOME="$\(homeKey)"; export HOME
+        # `hc` starts the core when none is running, and the core keeps the
+        # folder it was started from. One inside Documents or Desktop leaves
+        # it waiting on a macOS permission before it can answer anyone.
+        cd /
         HC="$HOME/.local/bin/hc"
         NAME="$\(nameKey)"
         # No plain shell to fall back to: say what went wrong, wait to be
@@ -58,33 +62,51 @@ enum BoxTabs {
           read _
           exit 1
         }
-        state() { "$HC" get "$NAME" --json 2>/dev/null; }
+        # A core that is stuck answers nobody: never wait on it without end.
+        limit() {
+          s=$1; shift
+          "$@" & p=$!
+          ( sleep "$s"; kill "$p" ) >/dev/null 2>&1 & w=$!
+          wait "$p"; r=$?
+          kill "$w" 2>/dev/null
+          return $r
+        }
+        state() { limit 5 "$HC" get "$NAME" --json 2>/dev/null; }
         live() { state | grep -q '"state":"live"'; }
-        # Whether to attach again. A core that is restarting gives no answer
-        # for a few seconds; only a clear "ended" or "no such terminal" stops.
-        alive() {
+        # 0: running. 1: ended (the shell exited, or the tab was closed or
+        # slept). 2: the core no longer has it (the core's holder died).
+        # 3: no answer; a restarting core gives none for a few seconds.
+        check() {
           n=0
-          while [ $n -lt 15 ]; do
+          while [ $n -lt 8 ]; do
             case "$(state)" in
               *'"state":"live"'*) return 0 ;;
-              *'"state":'*|*'"kind":"not_found"'*) return 1 ;;
+              *'"reason":"holder_lost"'*|*'"kind":"not_found"'*) return 2 ;;
+              *'"state":'*) return 1 ;;
             esac
             n=$((n + 1)); sleep 1
           done
-          return 1
+          return 3
         }
-        [ -x "$HC" ] || fail "hc is not installed at $HC"
-        if ! live; then
-          ERR=$("$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env \\
+        start() {
+          ERR=$(limit 30 "$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env \\
             ENSO_TAB_ID="$ENSO_TAB_ID" ENSO_SHIM_DIR="$ENSO_SHIM_DIR" ENSO_SESSIONS_DIR="$ENSO_SESSIONS_DIR" \\
             GHOSTTY_RESOURCES_DIR="$\(resourcesKey)" GHOSTTY_SHELL_FEATURES="cursor,title" \\
             ZDOTDIR="$\(resourcesKey)/shell-integration/zsh" \\
             "${SHELL:-/bin/zsh}" -l 2>&1 >/dev/null) || live || fail "hc could not start a terminal: $ERR"
-        fi
+        }
+        [ -x "$HC" ] || fail "hc is not installed at $HC"
+        live || start
         # The detach chord (ctrl+\\) ends the attach but not the program, and a
         # tab has nothing to detach to: attach again for as long as it lives.
-        while alive; do
-          "$HC" attach --history 5000 "$NAME" 2>/dev/null || sleep 1
+        while :; do
+          check
+          case $? in
+            0) "$HC" attach --history 5000 "$NAME" 2>/dev/null || sleep 1 ;;
+            1) exit 0 ;;
+            2) printf '\\n[The core lost this terminal. Starting a new one.]\\n'; start ;;
+            *) fail "The core is not answering." ;;
+          esac
         done
 
         """
@@ -115,6 +137,8 @@ enum BoxTabs {
         var environment = ProcessInfo.processInfo.environment
         environment["HOME"] = home
         process.environment = environment
+        // See the attach script: a core started from here must not sit in a protected folder.
+        process.currentDirectoryURL = URL(fileURLWithPath: "/")
         process.standardInput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         return process
@@ -129,10 +153,22 @@ enum BoxTabs {
         let pipe = Pipe()
         process.standardOutput = pipe
         guard (try? process.run()) != nil else { return false }
-        // Read to the end and stop there: waitUntilExit would spin the run
-        // loop, and a render in that window would make a second surface.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(decoding: data, as: UTF8.self).contains("\"state\":\"live\"")
+        // Wait here rather than with waitUntilExit, which would spin the run
+        // loop: a render in that window would make a second surface. But a
+        // stuck core answers nobody, and this is the main thread: give up
+        // after a few seconds and call it live, so nothing is typed into a
+        // program that may well be running.
+        let answer = LineBuffer()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            answer.data = pipe.fileHandleForReading.readDataToEndOfFile()
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 4) == .success else {
+            process.terminate()
+            return true
+        }
+        return String(decoding: answer.data, as: UTF8.self).contains("\"state\":\"live\"")
     }
 
     private static func kill(_ id: UUID) {
@@ -197,7 +233,8 @@ enum BoxTabs {
             shotSource = source
 
             // SIGUSR2 runs the command written in `<path>.cmd` on the selected
-            // tab: sleep, wake, close, new, split, quit, select <id prefix>.
+            // tab: sleep, wake, close, new, split, quit, cmdq, type <text>,
+            // key <keycode> [ctrl], resize <w> <h>, select <id prefix>.
             signal(SIGUSR2, SIG_IGN)
             let commands = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
             commands.setEventHandler {
@@ -216,6 +253,40 @@ enum BoxTabs {
                         // What a confirmed ⌘Q does, without the dialog.
                         QuitGuard.shared.writeQuitSnapshot()
                         exit(0)
+                    case "cmdq":
+                        // The real ⌘Q path, quit guard included.
+                        NSApp.terminate(nil)
+                    case "type":
+                        // Text through the surface, as typing delivers it.
+                        let typed = text.drop(while: \.isWhitespace).dropFirst(verb.count).dropFirst()
+                            .trimmingCharacters(in: .newlines)
+                        if let surface = selected.flatMap({ GhosttySurfaceManager.shared.existingView(for: $0) })?.surface {
+                            typed.withCString { ghostty_surface_text(surface, $0, UInt(typed.utf8.count)) }
+                        }
+                    case "key":
+                        // key <mac keycode> [ctrl]: one press and release.
+                        guard let code = words.dropFirst().first.flatMap({ UInt32($0) }),
+                              let surface = selected.flatMap({ GhosttySurfaceManager.shared.existingView(for: $0) })?.surface
+                        else { return }
+                        var key = ghostty_input_key_s()
+                        key.keycode = code
+                        if words.contains("ctrl") { key.mods = GHOSTTY_MODS_CTRL }
+                        key.action = GHOSTTY_ACTION_PRESS
+                        if code == 36 {
+                            "\r".withCString { key.text = $0; _ = ghostty_surface_key(surface, key) }
+                            key.text = nil
+                        } else {
+                            _ = ghostty_surface_key(surface, key)
+                        }
+                        key.action = GHOSTTY_ACTION_RELEASE
+                        _ = ghostty_surface_key(surface, key)
+                    case "resize":
+                        let size = words.dropFirst().compactMap { Double($0) }
+                        if size.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
+                            var frame = window.frame
+                            frame.size = NSSize(width: size[0], height: size[1])
+                            window.setFrame(frame, display: true)
+                        }
                     case "select":
                         let prefix = words.dropFirst().first?.uppercased() ?? ""
                         if let match = store.sessions.first(where: { $0.id.uuidString.hasPrefix(prefix) }) {
@@ -277,8 +348,8 @@ enum BoxTabs {
     }
 }
 
-/// Bytes of the event stream not yet split into lines. Touched only by the
-/// pipe's read handler, which runs on one serial queue.
+/// Bytes handed from a pipe's reader to whoever waits for them: the event
+/// stream's unsplit lines, or one command's whole answer.
 private final class LineBuffer: @unchecked Sendable {
     nonisolated(unsafe) var data = Data()
 }

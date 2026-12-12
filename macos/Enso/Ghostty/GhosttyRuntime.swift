@@ -335,6 +335,23 @@ final class GhosttyRuntime {
             }
             return true
 
+        #if ENSO_DEVTOOLS
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            // A surface started with a command waits for a key once that
+            // command ends. Here the command is the attach to the tab's core
+            // terminal, which ends when the shell there does: close the tab,
+            // as a plain shell exiting would.
+            guard target.tag == GHOSTTY_TARGET_SURFACE,
+                  let surface = target.target.surface,
+                  let userdata = ghostty_surface_userdata(surface)
+            else { return false }
+            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(userdata).takeUnretainedValue()
+            Task { @MainActor in
+                view.surfaceDidRequestClose()
+            }
+            return true
+        #endif
+
         case GHOSTTY_ACTION_QUIT:
             Task { @MainActor in
                 NSApp.terminate(nil)
