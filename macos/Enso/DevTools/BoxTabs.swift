@@ -3,29 +3,23 @@ import AppKit
 import Foundation
 import GhosttyKit
 
-/// Experiment: tabs whose shell lives in herdr-core (`hc`) instead of in
-/// Enso. A box tab's surface runs a small script that attaches to an `hc`
+/// Experiment: every tab's shell lives in herdr-core (`hc`) instead of in
+/// Enso. A tab's surface runs a small script that attaches to an `hc`
 /// terminal named after the tab, creating it on first use. Quitting Enso
 /// only detaches; relaunching attaches to the same running program.
 ///
-/// Which tabs are box tabs is kept in UserDefaults, apart from state.json,
-/// so the experiment needs no change to the saved tab model.
+/// There is no plain-shell path: when `hc` is missing or cannot start a
+/// terminal, the tab shows the error and closes.
 @MainActor
 enum BoxTabs {
-    private static let key = "devBoxTabIDs"
     static let nameKey = "ENSO_BOX_NAME"
     static let cwdKey = "ENSO_BOX_CWD"
     static let homeKey = "ENSO_BOX_HOME"
     static let resourcesKey = "ENSO_BOX_RESOURCES"
 
-    private static var ids: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
-        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: key) }
-    }
-
-    static func isBox(_ id: UUID) -> Bool { ids.contains(id.uuidString) }
-
-    static func mark(_ id: UUID) { ids.insert(id.uuidString) }
+    /// Read by the quit guard: with every program in the core, a quit only
+    /// detaches, so it never asks.
+    static let quitEndsNothing = true
 
     /// The `hc` terminal name for a tab: 1-32 of a-z 0-9 - _.
     static func terminalName(for id: UUID) -> String {
@@ -41,33 +35,55 @@ enum BoxTabs {
 
     static var hcPath: String { realHome + "/.local/bin/hc" }
 
-    /// The surface command for a box tab: the path of the attach script. Its
+    /// The surface command for a tab: the path of the attach script. Its
     /// arguments travel as environment variables so no quoting is involved.
-    /// Written to the temp folder, whose path has no spaces.
-    static func attachCommand() -> String? {
+    /// Written to the temp folder, whose path has no spaces. If it cannot be
+    /// written the path is returned all the same: the surface then fails to
+    /// start, which is the wanted outcome when there is no way into the core.
+    static func attachCommand() -> String {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("enso-box-attach.sh")
         let script = """
         #!/bin/sh
-        # Enso box tab: attach this surface to the tab's herdr-core terminal,
+        # Enso tab: attach this surface to the tab's herdr-core terminal,
         # creating it on first use. The shell there gets Enso's own shell
         # integration and agent shims, so titles, folders and agent sessions
-        # are reported the way they are for a plain tab.
+        # are reported through the attach.
         HOME="$\(homeKey)"; export HOME
         HC="$HOME/.local/bin/hc"
         NAME="$\(nameKey)"
-        fallback() { echo "box tab: $1; opening a plain shell"; exec "${SHELL:-/bin/zsh}" -l; }
-        live() { "$HC" get "$NAME" --json 2>/dev/null | grep -q '"state":"live"'; }
-        [ -x "$HC" ] || fallback "hc is not installed"
+        # No plain shell to fall back to: say what went wrong, wait to be
+        # read, then end, which closes the tab.
+        fail() {
+          printf '\\nEnso could not open this tab in the core.\\n%s\\n\\nPress return to close.\\n' "$1"
+          read _
+          exit 1
+        }
+        state() { "$HC" get "$NAME" --json 2>/dev/null; }
+        live() { state | grep -q '"state":"live"'; }
+        # Whether to attach again. A core that is restarting gives no answer
+        # for a few seconds; only a clear "ended" or "no such terminal" stops.
+        alive() {
+          n=0
+          while [ $n -lt 15 ]; do
+            case "$(state)" in
+              *'"state":"live"'*) return 0 ;;
+              *'"state":'*|*'"kind":"not_found"'*) return 1 ;;
+            esac
+            n=$((n + 1)); sleep 1
+          done
+          return 1
+        }
+        [ -x "$HC" ] || fail "hc is not installed at $HC"
         if ! live; then
-          "$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env \\
+          ERR=$("$HC" run --bg --no-parent --name "$NAME" --cwd "$\(cwdKey)" -- /usr/bin/env \\
             ENSO_TAB_ID="$ENSO_TAB_ID" ENSO_SHIM_DIR="$ENSO_SHIM_DIR" ENSO_SESSIONS_DIR="$ENSO_SESSIONS_DIR" \\
             GHOSTTY_RESOURCES_DIR="$\(resourcesKey)" GHOSTTY_SHELL_FEATURES="cursor,title" \\
             ZDOTDIR="$\(resourcesKey)/shell-integration/zsh" \\
-            "${SHELL:-/bin/zsh}" -l >/dev/null 2>&1 || live || fallback "hc could not start a terminal"
+            "${SHELL:-/bin/zsh}" -l 2>&1 >/dev/null) || live || fail "hc could not start a terminal: $ERR"
         fi
         # The detach chord (ctrl+\\) ends the attach but not the program, and a
         # tab has nothing to detach to: attach again for as long as it lives.
-        while live; do
+        while alive; do
           "$HC" attach --history 5000 "$NAME" 2>/dev/null || sleep 1
         done
 
@@ -75,17 +91,13 @@ enum BoxTabs {
         do {
             try script.write(to: url, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-            return url.path
         } catch {
             NSLog("BoxTabs: cannot write attach script: \(error)")
-            return nil
         }
+        return url.path
     }
 
-    /// `-EnsoBoxAll YES`: every tab this run makes a surface for is a box tab.
-    static var allTabs: Bool { UserDefaults.standard.bool(forKey: "EnsoBoxAll") }
-
-    /// What a box tab's surface needs on top of the usual spawn environment.
+    /// What a tab's surface needs on top of the usual spawn environment.
     static func environment(for session: TerminalSession) -> [String: String] {
         [
             nameKey: terminalName(for: session.id),
@@ -129,19 +141,12 @@ enum BoxTabs {
         DispatchQueue.global(qos: .utility).async { try? process.run() }
     }
 
-    /// A closed box tab ends its program in the core; a quit never calls this.
-    static func closed(_ id: UUID) {
-        guard isBox(id) else { return }
-        ids.remove(id.uuidString)
-        kill(id)
-    }
+    /// A closed tab ends its program in the core; a quit never calls this.
+    static func closed(_ id: UUID) { kill(id) }
 
-    /// Sleep exists to free the program's memory, so a slept box tab ends its
+    /// Sleep exists to free the program's memory, so a slept tab ends its
     /// terminal too; waking starts a new one and types the saved restore.
-    static func slept(_ id: UUID) {
-        guard isBox(id) else { return }
-        kill(id)
-    }
+    static func slept(_ id: UUID) { kill(id) }
 
     // MARK: Driving the experiment without a pointer
 
@@ -149,18 +154,15 @@ enum BoxTabs {
     private static var shotSource: DispatchSourceSignal?
     private static var commandSource: DispatchSourceSignal?
 
-    /// `-EnsoBoxAuto YES` opens one box tab at launch when none is saved.
-    /// `-EnsoBoxShot <path>` writes a PNG of the main window there on every
+    /// Starts the event stream. `-EnsoBoxShot <path>` writes a PNG of the main window there on every
     /// SIGUSR1, so a script can look at the window without screen access.
     static func runLaunchArguments(store: TerminalSessionStore) {
         guard !launchChecked else { return }
         launchChecked = true
         BoxEvents.shared.start(store: store)
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "EnsoBoxAuto"), !store.sessions.contains(where: { isBox($0.id) }) {
-            store.createSession(workingDirectory: realHome)
-            if let id = store.selection { mark(id) }
-        }
+        // Left by the opt-in version of the experiment.
+        defaults.removeObject(forKey: "devBoxTabIDs")
         if let path = defaults.string(forKey: "EnsoBoxShot"), !path.isEmpty {
             signal(SIGUSR1, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
@@ -171,7 +173,7 @@ enum BoxTabs {
                     // give it a moment, then capture and dump its text.
                     // The store's live view of every tab, which state.json does not fully hold.
                     let lines = store.sessions.map { session in
-                        "\(session.id.uuidString.prefix(8)) box=\(isBox(session.id)) title=\(session.title) "
+                        "\(session.id.uuidString.prefix(8)) title=\(session.title) "
                             + "process=\(session.runningProcess?.rawValue ?? "none") cwd=\(session.workingDirectory) "
                             + "sleeping=\(session.isSleeping) selected=\(session.id == store.selection)"
                     }
@@ -281,10 +283,10 @@ private final class LineBuffer: @unchecked Sendable {
     nonisolated(unsafe) var data = Data()
 }
 
-/// The core's event stream, turned into what Enso tracks per tab. Box
-/// programs are not Enso's children, so the process table cannot say what a
-/// box tab runs or where; the core can. One `hc events` child feeds every
-/// box tab's folder and foreground program into the store.
+/// The core's event stream, turned into what Enso tracks per tab. A tab's
+/// program is not Enso's child, so the process table cannot say what it
+/// runs or where; the core can. One `hc events` child feeds every
+/// tab's folder and foreground program into the store.
 @MainActor
 final class BoxEvents {
     static let shared = BoxEvents()
@@ -306,7 +308,12 @@ final class BoxEvents {
 
     func start(store: TerminalSessionStore) {
         self.store = store
-        guard process == nil, FileManager.default.isExecutableFile(atPath: BoxTabs.hcPath) else { return }
+        guard process == nil else { return }
+        guard FileManager.default.isExecutableFile(atPath: BoxTabs.hcPath) else {
+            // Not installed yet: look again later, so installing it is enough.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { BoxEvents.shared.start(store: store) }
+            return
+        }
         let process = BoxTabs.hc(["events", "--json"], home: BoxTabs.realHome, path: BoxTabs.hcPath)
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -398,9 +405,8 @@ final class BoxEvents {
         )
         guard foregrounds[name] != foreground else { return }
         foregrounds[name] = foreground
-        guard let store, let session = store.sessions.first(where: {
-            BoxTabs.isBox($0.id) && BoxTabs.terminalName(for: $0.id) == name
-        }) else { return }
+        guard let store, let session = store.sessions.first(where: { BoxTabs.terminalName(for: $0.id) == name })
+        else { return }
         store.applyBoxForeground(session.id, workingDirectory: foreground.cwd, resolution: resolution(for: session.id))
     }
 }

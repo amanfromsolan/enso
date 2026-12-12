@@ -1699,12 +1699,9 @@ final class TerminalSessionStore: ObservableObject {
             guard let self else { return }
             self.pendingForegroundChecks.remove(sessionID)
             #if ENSO_DEVTOOLS
-            // A box tab's program is not this app's descendant: the core,
-            // not the process table, says what is in its foreground.
-            let resolution = BoxTabs.isBox(sessionID)
-                ? BoxEvents.shared.resolution(for: sessionID)
-                : ForegroundProcessResolver.shared
-                    .resolveForeground(forSessionMarker: ForegroundProcessResolver.marker(forTab: sessionID))
+            // A tab's program is not this app's descendant: the core, not
+            // the process table, says what is in its foreground.
+            let resolution = BoxEvents.shared.resolution(for: sessionID)
             #else
             let resolution = ForegroundProcessResolver.shared
                 .resolveForeground(forSessionMarker: ForegroundProcessResolver.marker(forTab: sessionID))
@@ -1721,7 +1718,7 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     #if ENSO_DEVTOOLS
-    /// A box tab's folder and foreground program, as the core reports them.
+    /// A tab's folder and foreground program, as the core reports them.
     func applyBoxForeground(
         _ sessionID: TerminalSession.ID,
         workingDirectory: String,

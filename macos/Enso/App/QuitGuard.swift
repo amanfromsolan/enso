@@ -24,8 +24,9 @@ final class QuitGuard {
         // Nothing to lose, nothing to confirm.
         guard let store, !store.sessions.isEmpty else { return true }
         #if ENSO_DEVTOOLS
-        // Box tabs keep running in herdr-core: quitting ends nothing of theirs.
-        guard store.sessions.contains(where: { !BoxTabs.isBox($0.id) }) else { return true }
+        // Every tab's program keeps running in herdr-core: quitting ends
+        // nothing, so there is nothing to confirm.
+        guard !BoxTabs.quitEndsNothing else { return true }
         #endif
         // No visible window means no place to anchor a confirmation — and it
         // covers logout/shutdown after windows close, where cancelling would

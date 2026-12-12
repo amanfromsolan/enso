@@ -47,16 +47,13 @@ final class GhosttySurfaceManager {
         environment[ForegroundProcessResolver.sessionMarkerKey] = ForegroundProcessResolver.marker(forTab: session.id)
         var command: String?
         #if ENSO_DEVTOOLS
-        if BoxTabs.allTabs { BoxTabs.mark(session.id) }
-        if BoxTabs.isBox(session.id), let attach = BoxTabs.attachCommand() {
-            // Box tab: the program lives in herdr-core and the surface only
-            // attaches. A terminal that is still running needs nothing typed;
-            // a missing one (reboot, slept tab) starts fresh, and what is
-            // typed here reaches its new shell through the attach.
-            command = attach
-            if BoxTabs.isLive(session.id) { initialInput = nil }
-            environment.merge(BoxTabs.environment(for: session)) { _, box in box }
-        }
+        // The program lives in herdr-core and the surface only attaches. A
+        // terminal that is still running needs nothing typed; a missing one
+        // (reboot, slept tab) starts fresh, and what is typed here reaches
+        // its new shell through the attach.
+        command = BoxTabs.attachCommand()
+        if BoxTabs.isLive(session.id) { initialInput = nil }
+        environment.merge(BoxTabs.environment(for: session)) { _, box in box }
         #endif
         let view = GhosttySurfaceView(
             workingDirectory: session.workingDirectory,
