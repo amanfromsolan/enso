@@ -3,7 +3,8 @@ import Foundation
 
 /// Every tab's shell lives in Enso Server (`enso`, our fork of herdr-core)
 /// instead of in Enso. A tab's surface runs a small script that attaches to a
-/// server terminal named after the tab, creating it on first use. Quitting
+/// server terminal named after the tab, creating it on first use. Terminals
+/// started with `enso run` attach by their existing address instead. Quitting
 /// Enso only detaches; relaunching attaches to the same running program.
 ///
 /// A failed connection leaves the tab open for a retry.
@@ -15,6 +16,7 @@ enum EnsoServer {
     static let resourcesKey = "ENSO_ATTACH_RESOURCES"
     static let exitKey = "ENSO_ATTACH_EXIT"
     static let restoreKey = "ENSO_ATTACH_RESTORE"
+    static let externalKey = "ENSO_ATTACH_EXTERNAL"
 
     /// Read by the quit guard: with every program in the core, a quit only
     /// detaches, so it never asks.
@@ -251,7 +253,9 @@ enum EnsoServer {
               GHOSTTY_SHELL_INTEGRATION_XDG_DIR="$R/shell-integration" "$SH" -l ;;
           *) set -- "$@" "$SH" -l ;;
         esac
-        while ! live; do
+        # An imported terminal already exists. Its address is not a name
+        # that can be recreated, even when a connection fails mid-attach.
+        while [ "$\(externalKey)" != 1 ] && ! live; do
           if [ ! -x "$HC" ]; then
             retry "Enso Server is not installed at $HC"
             continue
@@ -279,7 +283,7 @@ enum EnsoServer {
           case $? in
             0) "$HC" attach --history 5000 "$NAME" 2>/dev/null || sleep 1 ;;
             1) : > "$\(exitKey)"; exit 0 ;;
-            2) exit 0 ;;
+            2) if [ "$\(externalKey)" = 1 ]; then : > "$\(exitKey)"; fi; exit 0 ;;
             *) retry "Enso Server is not answering." ;;
           esac
         done
@@ -297,6 +301,9 @@ enum EnsoServer {
     /// What a tab's surface needs on top of the usual spawn environment.
     static func environment(for session: TerminalSession) -> [String: String] {
         var environment = base(for: session)
+        // The CLI also lives here when agent recording is off. The agent
+        // wrappers pass through unless ENSO_SESSIONS_DIR is set.
+        environment["ENSO_SHIM_DIR"] = AgentShimInstaller.shimBinDirectory.path
         // `-EnsoBoxShell <path>`: try another shell without changing the account's.
         if let shell = UserDefaults.standard.string(forKey: "EnsoBoxShell"), !shell.isEmpty {
             environment["ENSO_ATTACH_SHELL"] = shell
@@ -308,7 +315,8 @@ enum EnsoServer {
         let exit = exitMarker(for: session.id)
         try? FileManager.default.removeItem(atPath: exit)
         return [
-            nameKey: terminalName(for: session.id),
+            nameKey: session.serverTarget,
+            externalKey: session.externalTerminal == nil ? "0" : "1",
             cwdKey: (session.workingDirectory as NSString).expandingTildeInPath,
             homeKey: realHome,
             resourcesKey: ProcessInfo.processInfo.environment["GHOSTTY_RESOURCES_DIR"] ?? "",
@@ -344,7 +352,7 @@ enum EnsoServer {
             guard let reply = run(path, ["ls", "--json"], timeout: 5),
                   let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
                   let rows = object["terminals"] as? [[String: Any]] else { return nil }
-            return Set(rows.compactMap { $0["name"] as? String })
+            return Set(rows.flatMap { [$0["name"] as? String, $0["address"] as? String].compactMap { $0 } })
         }.value
     }
 
@@ -364,8 +372,8 @@ enum EnsoServer {
 
     /// Ctrl+\ is the attach's own detach chord and never reaches the
     /// program through it: hand the key to the program through the core.
-    static func sendDetachChord(to id: UUID) {
-        let process = server(["keys", terminalName(for: id), "ctrl+\\"], home: realHome, path: serverPath)
+    static func sendDetachChord(to target: String) {
+        let process = server(["keys", target, "ctrl+\\"], home: realHome, path: serverPath)
         process.standardOutput = FileHandle.nullDevice
         DispatchQueue.global(qos: .userInteractive).async { try? process.run() }
     }
@@ -373,11 +381,10 @@ enum EnsoServer {
     /// `kill` waits for the program to exit but can also time out and
     /// return a live record. A wake must wait for a definitive answer.
     @discardableResult
-    static func stop(_ id: UUID) -> Task<Bool, Never> {
+    static func stop(_ target: String) -> Task<Bool, Never> {
         let path = serverPath
-        let name = terminalName(for: id)
         return Task.detached(priority: .userInitiated) {
-            guard let reply = run(path, ["kill", name, "--json"], timeout: 10, includeErrors: true),
+            guard let reply = run(path, ["kill", target, "--json"], timeout: 10, includeErrors: true),
                   let record = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any]
             else { return false }
             return record["state"] as? String == "finished"
@@ -410,11 +417,15 @@ final class EnsoServerEvents {
 
     private weak var store: TerminalSessionStore?
     private var process: Process?
-    /// Core address (`t4`) → terminal name (`enso-…`), from records.
-    private var names: [String: String] = [:]
-    /// Terminal name → the pid of its own shell: that pid in the foreground means idle.
-    private var shells: [String: Int] = [:]
-    private var foregrounds: [String: Foreground] = [:]
+    private var tabs: [String: UUID] = [:]
+    private(set) var addresses: [UUID: String] = [:]
+    private(set) var names: [UUID: String] = [:]
+    private var shells: [UUID: Int] = [:]
+    private var foregrounds: [UUID: Foreground] = [:]
+
+    init(store: TerminalSessionStore? = nil) {
+        self.store = store
+    }
 
     func start(store: TerminalSessionStore) {
         self.store = store
@@ -461,7 +472,7 @@ final class EnsoServerEvents {
     /// What `enso ls` shows as a terminal's title: the tab's, kept on it as a label.
     private static let titleLabel = "enso.title"
     private var titleTimer: Timer?
-    /// Terminal name → the title last sent for it.
+    /// Terminal address → the title last sent for it.
     private var sentTitles: [String: String] = [:]
 
     /// Sends each tab's title to its terminal when it changed. Titles can
@@ -469,14 +480,11 @@ final class EnsoServerEvents {
     /// seconds rather than following each change.
     private func syncTitles() {
         guard let store else { return }
-        let live = Set(names.values)
-        sentTitles = sentTitles.filter { live.contains($0.key) }
         for session in store.spaces.flatMap(\.sessions) {
-            let name = EnsoServer.terminalName(for: session.id)
-            guard live.contains(name), sentTitles[name] != session.title else { continue }
-            sentTitles[name] = session.title
+            guard let address = addresses[session.id], sentTitles[address] != session.title else { continue }
+            sentTitles[address] = session.title
             let label = EnsoServer.server(
-                ["label", name, "\(Self.titleLabel)=\(session.title)"],
+                ["label", address, "\(Self.titleLabel)=\(session.title)"],
                 home: EnsoServer.realHome, path: EnsoServer.serverPath
             )
             label.standardOutput = FileHandle.nullDevice
@@ -488,9 +496,8 @@ final class EnsoServerEvents {
     /// What the tab's terminal has in the foreground, as the resolver would
     /// say it; unresolved until the core has reported on it.
     func resolution(for id: UUID) -> ForegroundResolution {
-        let name = EnsoServer.terminalName(for: id)
-        guard let foreground = foregrounds[name] else { return .unresolved }
-        if foreground.pid == shells[name] { return .idle }
+        guard let foreground = foregrounds[id] else { return .unresolved }
+        if foreground.pid == shells[id] { return .idle }
         return .running(Self.candidates(foreground))
     }
 
@@ -505,14 +512,36 @@ final class EnsoServerEvents {
         return result
     }
 
-    private func handle(_ message: [String: Any]) {
-        if let terminals = message["terminals"] as? [[String: Any]] {
-            terminals.forEach(record)
-            return
-        }
-        guard let params = message["params"] as? [String: Any] else { return }
+    /// Forget before killing on sleep, even if `finished` arrives after a
+    /// fast wake. The address of the new shell will be different.
+    func forget(_ id: UUID) {
+        guard let address = addresses.removeValue(forKey: id) else { return }
+        tabs[address] = nil
+        names[id] = nil
+        shells[id] = nil
+        foregrounds[id] = nil
+        sentTitles[address] = nil
+    }
+
+    func handle(_ message: [String: Any]) {
+        let params = message["params"] as? [String: Any] ?? message
         if let terminals = params["terminals"] as? [[String: Any]] {
-            terminals.forEach(record)
+            // Initial subscription and missed-event recovery are full snapshots.
+            // Clear stale addresses before the server can reuse any names.
+            tabs.removeAll()
+            addresses.removeAll()
+            names.removeAll()
+            shells.removeAll()
+            foregrounds.removeAll()
+            sentTitles.removeAll()
+            for terminal in terminals where terminal["state"] as? String == "live" { record(terminal) }
+            // --rm jobs can exit and disappear entirely while the app is
+            // closed. Only a full snapshot can establish that absence.
+            if terminals.allSatisfy({ $0["address"] is String && $0["state"] is String }) {
+                for tab in store?.sessions ?? [] where tab.externalTerminal != nil && addresses[tab.id] == nil {
+                    store?.serverTerminalEnded(tab.id)
+                }
+            }
             return
         }
         guard let type = params["type"] as? String, let address = params["terminal"] as? String else { return }
@@ -520,13 +549,21 @@ final class EnsoServerEvents {
         case "created", "restarted":
             if let data = params["data"] as? [String: Any] { record(data) }
         case "foreground":
-            guard let name = names[address] else { return }
-            apply(params["data"] as? [String: Any], to: name)
+            guard let id = tabs[address] else { return }
+            apply(params["data"] as? [String: Any], to: id)
         case "finished", "removed":
-            if let name = names[address] { foregrounds[name] = nil }
+            guard let id = tabs[address], addresses[id] == address else { return }
+            forget(id)
+            let reason = (params["data"] as? [String: Any])?["reason"] as? String
+            // A holder crash or core shutdown is recoverable for an app
+            // shell. Never turn a disconnect into a user-requested close.
+            if reason == "killed" || reason == "exited"
+                || store?.sessions.first(where: { $0.id == id })?.externalTerminal != nil {
+                store?.serverTerminalEnded(id)
+            }
         case "labels":
             let labels = (params["data"] as? [String: Any])?["labels"] as? [String: Any]
-            if let name = names[address], labels?[Self.showLabel] != nil { show(name) }
+            if labels?[Self.showLabel] != nil { show(address) }
         default:
             break
         }
@@ -537,14 +574,11 @@ final class EnsoServerEvents {
 
     /// Brings that terminal's tab forward, then takes the request off the
     /// terminal: the command waits for exactly that to report it happened.
-    private func show(_ name: String) {
-        guard let store,
-              let session = store.spaces.lazy.flatMap(\.sessions)
-                  .first(where: { EnsoServer.terminalName(for: $0.id) == name }),
-              store.reveal(session.id) else { return }
+    private func show(_ address: String) {
+        guard let id = tabs[address], store?.reveal(id) == true else { return }
         NSApp.activate(ignoringOtherApps: true)
         let done = EnsoServer.server(
-            ["label", name, "\(Self.showLabel)="], home: EnsoServer.realHome, path: EnsoServer.serverPath
+            ["label", address, "\(Self.showLabel)="], home: EnsoServer.realHome, path: EnsoServer.serverPath
         )
         done.standardOutput = FileHandle.nullDevice
         done.standardError = FileHandle.nullDevice
@@ -552,14 +586,45 @@ final class EnsoServerEvents {
     }
 
     private func record(_ terminal: [String: Any]) {
-        guard let address = terminal["address"] as? String, let name = terminal["name"] as? String,
-              name.hasPrefix("enso-"), terminal["state"] as? String == "live" else { return }
-        names[address] = name
-        if let pid = terminal["pid"] as? Int { shells[name] = pid }
-        apply(terminal["foreground"] as? [String: Any], to: name)
+        guard let store, let address = terminal["address"] as? String,
+              address.wholeMatch(of: /t[1-9][0-9bcdfghjkmnpqrstvwxyz]*/) != nil,
+              terminal["state"] as? String == "live" else { return }
+        let name = terminal["name"] as? String
+        let labels = terminal["labels"] as? [String: String]
+        let argv = terminal["argv"] as? [String] ?? []
+        let id: UUID
+        if let existing = store.sessions.first(where: {
+            $0.externalTerminal?.address == address || ($0.externalTerminal == nil && $0.serverTarget == name)
+        }) {
+            guard !existing.isSleeping else { return }
+            id = existing.id
+        } else {
+            // An in-flight create for a just-closed app tab must not
+            // resurrect it. Other names (including enso-build) are public.
+            guard !store.isStateReadOnly, name?.wholeMatch(of: /enso-[a-f0-9]{12}/) == nil else { return }
+            let parent = (terminal["parent"] as? String).flatMap { tabs[$0] }
+            let space = store.spaces.first { $0.sessions.contains { $0.id == parent } } ?? store.activeSpace
+            let title = labels?[Self.titleLabel] ?? name ?? argv.first.map { ($0 as NSString).lastPathComponent } ?? address
+            var tab = TerminalSession(title: title, titleOrigin: name == nil ? .shell : .user,
+                                      workingDirectory: terminal["cwd"] as? String ?? NSHomeDirectory(),
+                                      accent: .cycling(index: store.sessions.count))
+            tab.externalTerminal = .init(session: EnsoServer.session, address: address)
+            store.addServerTab(tab, in: space.id)
+            id = tab.id
+        }
+        if addresses[id] != address { forget(id) }
+        tabs[address] = id
+        addresses[id] = address
+        names[id] = name
+        // A CLI job can itself be the root process (e.g. `enso run claude`).
+        let root = argv.first.map { ($0 as NSString).lastPathComponent } ?? ""
+        let shell = ["zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "nu"].contains(root)
+        shells[id] = shell || name == EnsoServer.terminalName(for: id) ? terminal["pid"] as? Int : nil
+        apply(terminal["foreground"] as? [String: Any], to: id)
+        if labels?[Self.showLabel] != nil { show(address) }
     }
 
-    private func apply(_ data: [String: Any]?, to name: String) {
+    private func apply(_ data: [String: Any]?, to id: UUID) {
         guard let data, let pid = data["pid"] as? Int else { return }
         let foreground = Foreground(
             argv: data["argv"] as? [String] ?? [],
@@ -567,10 +632,9 @@ final class EnsoServerEvents {
             pid: pid,
             name: data["name"] as? String ?? ""
         )
-        guard foregrounds[name] != foreground else { return }
-        foregrounds[name] = foreground
-        guard let store, let session = store.sessions.first(where: { EnsoServer.terminalName(for: $0.id) == name })
-        else { return }
-        store.applyBoxForeground(session.id, workingDirectory: foreground.cwd, resolution: resolution(for: session.id))
+        guard foregrounds[id] != foreground else { return }
+        foregrounds[id] = foreground
+        guard let store, store.sessions.contains(where: { $0.id == id && !$0.isSleeping }) else { return }
+        store.applyBoxForeground(id, workingDirectory: foreground.cwd, resolution: resolution(for: id))
     }
 }

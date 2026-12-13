@@ -231,6 +231,7 @@ struct EnsoApp: App {
                     // tab's surface, warm the rest (#45).
                     sessionStore.eagerlyRestoreAgentSessions()
                     EnsoServerEvents.shared.start(store: sessionStore)
+                    SidebarCLI.start(store: sessionStore)
                     #if ENSO_DEVTOOLS
                     BoxTabs.runLaunchArguments(store: sessionStore)
                     #endif

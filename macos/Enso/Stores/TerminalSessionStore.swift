@@ -499,6 +499,52 @@ final class TerminalSessionStore: ObservableObject {
         activateSpace(targetID, selecting: session.id)
     }
 
+    /// Background CLI changes must not switch spaces or take focus from
+    /// the terminal that issued the command.
+    func addSpaceFromCLI(_ name: String) -> UUID {
+        let space = SidebarSpace(name: name)
+        spaces.append(space)
+        save()
+        return space.id
+    }
+
+    func addFolderFromCLI(_ name: String, in spaceID: UUID, parent: UUID?) -> UUID {
+        let folder = TerminalFolder(title: name)
+        withSpace(spaceID) { space in
+            if let parent {
+                space.modifyFolder(parent) { $0.items.append(.folder(folder)) }
+            } else {
+                space.pinnedItems.append(.folder(folder))
+            }
+        }
+        save()
+        return folder.id
+    }
+
+    /// `enso run` already owns a PTY. `enso create tab` instead gets the
+    /// same integrated shell as ⌘N, mounted even for a background tab.
+    func addServerTab(_ tab: TerminalSession, in spaceID: UUID, folder: UUID? = nil,
+                      pinned: Bool = false, command: String? = nil) {
+        withSpace(spaceID) { space in
+            if let folder {
+                space.modifyFolder(folder) { $0.items.append(.tab(tab)) }
+            } else if pinned {
+                space.pinnedItems.append(.tab(tab))
+            } else {
+                space.ephemeralSessions.append(tab)
+            }
+        }
+        save()
+        if tab.externalTerminal == nil, persistToDisk {
+            wireSurfaceCallbacks(GhosttySurfaceManager.shared.view(for: tab, command: command), for: tab.id)
+        }
+    }
+
+    func serverTerminalEnded(_ id: UUID) {
+        guard !stateFileIsReadOnly, sessions.contains(where: { $0.id == id && !$0.isSleeping }) else { return }
+        removeTabs([id], stopTerminals: false)
+    }
+
     /// Palette "New Terminal in Current Folder": inherits the given working
     /// directory (the selected tab's cwd) and lands beside the selection —
     /// inside the same folder when the selected tab is filed under one,
@@ -826,6 +872,28 @@ final class TerminalSessionStore: ObservableObject {
 
     // MARK: - Pinning / moving
 
+    func insert(_ id: UUID, after anchor: UUID) {
+        guard id != anchor, sessions.contains(where: { $0.id == anchor }) else { return }
+        let sameSplit = splitContainer(containing: anchor)?.tree.contains(id) == true
+        guard let tab = removeSessions(with: [id], leavingSplits: !sameSplit).first else { return }
+        insertSession(tab, after: sameSplit ? anchor : splitRunEnd(after: anchor))
+        save()
+    }
+
+    func finishSidebarMove() {
+        let remaining = Set(activeSpace.sessions.map(\.id))
+        multiSelection.formIntersection(remaining)
+        if let selection, !remaining.contains(selection) {
+            setSelection(landingSelection(in: activeSpace), waking: false)
+        }
+        for index in spaces.indices {
+            if let old = spaces[index].lastSelection, !spaces[index].sessions.contains(where: { $0.id == old }) {
+                spaces[index].lastSelection = nil
+            }
+        }
+        save()
+    }
+
     func pin(_ sessionIDs: Set<TerminalSession.ID>, inSpace spaceID: SidebarSpace.ID) {
         let moved = removeSessions(with: sessionIDs)
         guard !moved.isEmpty else { return }
@@ -1060,8 +1128,11 @@ final class TerminalSessionStore: ObservableObject {
 
         for id in sessionIDs {
             GhosttySurfaceManager.shared.closeSurface(for: id)
+            if persistToDisk { EnsoServerEvents.shared.forget(id) }
             sleepStops[id] = nil
-            if stopTerminals, persistToDisk { EnsoServer.stop(id) }
+            if stopTerminals, persistToDisk, let tab = sessions.first(where: { $0.id == id }) {
+                EnsoServer.stop(tab.serverTarget)
+            }
         }
         if persistToDisk, !stateFileIsReadOnly {
             // A closed tab can never resume its agent conversation — but
@@ -1105,6 +1176,12 @@ final class TerminalSessionStore: ObservableObject {
     private var sleepStops: [UUID: Task<Bool, Never>] = [:]
     private var waking: Set<UUID> = []
     var stopForSleep: ((UUID) -> Task<Bool, Never>)?
+
+    private func stopSleepingTab(_ id: UUID) -> Task<Bool, Never> {
+        if let stopForSleep { return stopForSleep(id) }
+        guard let tab = sessions.first(where: { $0.id == id }) else { return Task { false } }
+        return EnsoServer.stop(tab.serverTarget)
+    }
 
     /// Pinned tabs never die from their row affordance — they go to sleep:
     /// the shell (and anything running in it) ends to free resources, but
@@ -1184,8 +1261,9 @@ final class TerminalSessionStore: ObservableObject {
             // shell dies so the wake can respawn at the same size.
             let fontSize = GhosttySurfaceManager.shared.fontSize(for: id)
             GhosttySurfaceManager.shared.closeSurface(for: id)
+            if persistToDisk { EnsoServerEvents.shared.forget(id) }
             if persistToDisk || stopForSleep != nil {
-                sleepStops[id] = (stopForSleep ?? EnsoServer.stop)(id)
+                sleepStops[id] = stopSleepingTab(id)
             }
             // A sleeping tab's attention banner leads nowhere; drop it with
             // the dot.
@@ -1230,7 +1308,7 @@ final class TerminalSessionStore: ObservableObject {
         guard waking.insert(sessionID).inserted else { return }
         // On relaunch there is no in-memory task. Confirm the previous
         // sleep completed, too, before consuming the saved conversation.
-        let stop = sleepStops[sessionID] ?? (stopForSleep ?? EnsoServer.stop)(sessionID)
+        let stop = sleepStops[sessionID] ?? stopSleepingTab(sessionID)
         Task { [weak self] in
             let stopped = await stop.value
             guard let self else { return }
@@ -1256,6 +1334,8 @@ final class TerminalSessionStore: ObservableObject {
         let fontSize = sleeping.sleepingFontSize
         update(sessionID) { item in
             item.isSleeping = false
+            // Wake opens a new Enso shell, never reruns an arbitrary CLI job.
+            item.externalTerminal = nil
             item.sleepingProcess = nil
             item.sleepingFontSize = nil
             item.lastActivity = .now
@@ -1464,7 +1544,11 @@ final class TerminalSessionStore: ObservableObject {
         }
         surfaceView.onSurfaceClose = attachEnded
         surfaceView.onChildExited = attachEnded
-        surfaceView.onDetachChord = { EnsoServer.sendDetachChord(to: sessionID) }
+        surfaceView.onDetachChord = { [weak self] in
+            if let tab = self?.sessions.first(where: { $0.id == sessionID }) {
+                EnsoServer.sendDetachChord(to: tab.serverTarget)
+            }
+        }
         surfaceView.onFocusGained = { [weak self] in
             self?.paneFocusDidGain(sessionID)
         }
@@ -2000,7 +2084,7 @@ final class TerminalSessionStore: ObservableObject {
     func pruneExpiredEphemeralSessions(liveNames: Set<String>?, now: Date = .now) {
         guard let liveNames else { return }
         let expired = expiredEphemeralSessions(now: now).filter {
-            !liveNames.contains(EnsoServer.terminalName(for: $0.id))
+            !liveNames.contains($0.serverTarget)
                 && GhosttySurfaceManager.shared.existingView(for: $0.id) == nil
                 && (!persistToDisk || !AgentSessionStore.shared.hasPendingRestore(forTab: $0.id))
         }
@@ -2094,6 +2178,7 @@ final class TerminalSessionStore: ObservableObject {
     func reveal(_ sessionID: TerminalSession.ID) -> Bool {
         guard let space = spaces.first(where: { $0.sessions.contains { $0.id == sessionID } })
         else { return false }
+        if let folder = space.folder(containing: sessionID) { expandFolderPath(to: folder.id) }
         activateSpace(space.id, selecting: sessionID)
         // A reveal is a genuine pick (palette row, notification click):
         // activateSpace lands the selection non-waking, so a sleeping

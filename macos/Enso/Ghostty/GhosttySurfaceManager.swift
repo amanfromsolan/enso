@@ -17,7 +17,7 @@ final class GhosttySurfaceManager {
 
     private init() {}
 
-    func view(for session: TerminalSession, fontSize: Float? = nil) -> GhosttySurfaceView {
+    func view(for session: TerminalSession, fontSize: Float? = nil, command: String? = nil) -> GhosttySurfaceView {
         if let existing = views[session.id] {
             return existing
         }
@@ -37,7 +37,7 @@ final class GhosttySurfaceManager {
         // shell among the app's descendants (libghostty never exposes the
         // shell pid).
         var environment = agentStore.spawnEnvironment(forTab: session.id)
-        var initialInput = restore.map {
+        var initialInput = command ?? restore.map {
             agentStore.resumeInput(for: $0, currentWorkingDirectory: session.workingDirectory)
         }
         #if ENSO_DEVTOOLS

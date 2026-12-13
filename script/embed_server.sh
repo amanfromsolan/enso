@@ -51,6 +51,11 @@ rm -rf "$SERVER_APP"
 mkdir -p "$APP/Contents/Helpers"
 sh "$REPO/scripts/mac-bundle" "$BIN" "$SERVER_APP"
 
+# The sidebar belongs to the Mac app. Its CLI delegates terminal commands
+# to the independently updatable server.
+CLI="$APP/Contents/Helpers/enso"
+xcrun swiftc -O -target arm64-apple-macosx15.0 "$ROOT_DIR/macos/CLI/main.swift" -o "$CLI"
+
 if [[ -n "$IDENTITY" ]]; then
     # The server's own identifier and entitlements, so macOS keeps its
     # privacy grants across Enso updates. The caller signs the app after.
@@ -59,6 +64,7 @@ if [[ -n "$IDENTITY" ]]; then
             --entitlements "$REPO/distribution/macos-entitlements.plist" \
             --identifier com.amanchaudhary.enso.server --sign "$IDENTITY" "$TARGET"
     done
+    codesign --force --options runtime --timestamp --identifier com.amanchaudhary.enso.cli --sign "$IDENTITY" "$CLI"
 else
     env -u APPLE_CERTIFICATE_P12 -u APPLE_CERTIFICATE_PASSWORD bash "$REPO/scripts/mac-sign" "$SERVER_APP" 2>/dev/null
     codesign --force --sign - --preserve-metadata=identifier,entitlements "$APP" 2>/dev/null

@@ -64,6 +64,7 @@ final class GhosttyRuntime: ObservableObject {
         for inherited in [
             "CLAUDECODE", "CODEX_SANDBOX", "ENSO_AGENT_ACTIVE",
             "ENSO_TAB_ID", "ENSO_SHIM_DIR", "ENSO_SESSIONS_DIR", "ENSO_SHIM_DEPTH",
+            "ENSO_TERMINAL_ID", "ENSO_TERMINAL_SOCKET", "ENSO_SOCKET", "ENSO_SCOPE",
         ] {
             unsetenv(inherited)
         }

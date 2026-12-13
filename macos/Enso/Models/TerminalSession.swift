@@ -556,6 +556,17 @@ struct TerminalSession: Identifiable, Hashable, Codable {
     var status: Status
     var accent: SessionAccent
     var lastActivity: Date
+    /// A terminal started by `enso run` may be unnamed, and its name can
+    /// be reused. Its address is permanent within one server session.
+    struct ExternalTerminal: Hashable, Codable {
+        let session: String
+        let address: String
+    }
+    var externalTerminal: ExternalTerminal?
+
+    var serverTarget: String {
+        externalTerminal?.address ?? EnsoServer.terminalName(for: id)
+    }
     /// Asleep: the tab keeps its row but its shell is gone — put down on
     /// purpose to free resources, with the working directory (and any agent
     /// conversation, via AgentSessionStore) saved for the wake. Persisted so
@@ -583,7 +594,7 @@ struct TerminalSession: Identifiable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, titleOrigin, workingDirectory, branch, status, accent, lastActivity,
-             isSleeping, sleepingProcess, sleepingFontSize
+             isSleeping, sleepingProcess, sleepingFontSize, externalTerminal
     }
 
     init(
@@ -623,6 +634,10 @@ struct TerminalSession: Identifiable, Hashable, Codable {
         status = try container.decode(Status.self, forKey: .status)
         accent = try container.decode(SessionAccent.self, forKey: .accent)
         lastActivity = try container.decode(Date.self, forKey: .lastActivity)
+        externalTerminal = try container.decodeIfPresent(ExternalTerminal.self, forKey: .externalTerminal)
+        // Dev and Next can seed their layout from stable. Never attach to
+        // (or kill) the same short address in a different channel.
+        if externalTerminal?.session != EnsoServer.session { externalTerminal = nil }
         // Absent in state files written before sleep shipped. The process
         // decode is tolerant on top: a raw value this build doesn't know
         // degrades to the plain-shell summary instead of failing the tab.
