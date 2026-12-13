@@ -230,6 +230,10 @@ struct EnsoApp: App {
                     // After the first render pass has hosted the selected
                     // tab's surface, warm the rest (#45).
                     sessionStore.eagerlyRestoreAgentSessions()
+                    EnsoServerEvents.shared.start(store: sessionStore)
+                    #if ENSO_DEVTOOLS
+                    BoxTabs.runLaunchArguments(store: sessionStore)
+                    #endif
                 }
         }
         .windowStyle(.hiddenTitleBar)

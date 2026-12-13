@@ -31,15 +31,14 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    var icon: ImageResource {
         switch self {
-        case .general: "gearshape"
-        case .appearance: "paintbrush"
-        case .tabs: "rectangle.stack"
-        case .keyboard: "keyboard"
+        case .general: .settingsGeneral
+        case .appearance: .settingsAppearance
+        case .tabs: .settingsTabs
+        case .keyboard: .settingsKeyboard
         }
     }
-
 }
 
 /// Notion-Calendar-style settings: the app's own nav rail on the left,
@@ -223,18 +222,15 @@ private struct SettingsNavRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: section.symbol)
-                    .symbolVariant(isSelected ? .fill : .none)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.text(isSelected ? 0.9 : 0.55))
-                    .frame(width: 18)
+                Image(section.icon)
+                    .accessibilityHidden(true)
                 Text(section.title)
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(Theme.text(isSelected ? 0.95 : 0.7))
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Theme.ink.opacity(isSelected ? 0.1 : (hovering ? 0.05 : 0)))
@@ -483,14 +479,14 @@ private struct TabsSettings: View {
                 Text("Never").tag(0)
             } label: {
                 Text("Close unpinned tabs after")
-                Text("Tabs below the sidebar divider are temporary. Pin a tab to keep it forever.")
+                Text("Tabs with a live terminal won’t expire. Pin a tab to keep it after its terminal stops.")
             }
         }
 
         Section {
             Toggle(isOn: $resumeAgentSessions) {
-                Text("Resume agent sessions on relaunch")
-                Text("A tab that was running claude or codex when you quit picks its conversation back up.")
+                Text("Resume agents after a restart")
+                Text("Quitting Enso leaves terminals running. If they stop, for example after a reboot, Enso can resume saved Claude and Codex conversations.")
             }
 
             if resumeAgentSessions {
@@ -532,11 +528,11 @@ private struct TabsSettings: View {
     private var wakeCaption: String {
         switch agentWakePolicy {
         case .onVisit:
-            "Agent tabs pick their conversation back up the moment you click them."
+            "Saved conversations resume when you visit their tabs."
         case .recent:
-            "Your \(agentWakeRecentCount) most recent agent tabs pick up right away; the rest sleep until you click them."
+            "Enso resumes up to \(agentWakeRecentCount) recent conversations right away. Others resume when you visit their tabs."
         case .all:
-            "Every agent restarts the moment Enso opens — heavier on memory while they all spin up."
+            "Enso resumes all saved conversations at once. This can use more memory."
         }
     }
 }

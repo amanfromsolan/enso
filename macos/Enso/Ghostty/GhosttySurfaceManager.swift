@@ -46,10 +46,14 @@ final class GhosttySurfaceManager {
         }
         #endif
         environment[ForegroundProcessResolver.sessionMarkerKey] = ForegroundProcessResolver.marker(forTab: session.id)
+        // The attach script knows whether it created a shell or found a
+        // live program. Only the former gets a restore. `send` adds Return.
+        environment[EnsoServer.restoreKey] = initialInput?.trimmingCharacters(in: .newlines)
+        environment.merge(EnsoServer.environment(for: session)) { _, box in box }
         let view = GhosttySurfaceView(
             workingDirectory: session.workingDirectory,
             environmentVariables: environment,
-            initialInput: initialInput,
+            command: EnsoServer.attachCommand(),
             fontSize: fontSize
         )
         views[session.id] = view

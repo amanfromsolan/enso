@@ -38,7 +38,7 @@ struct SidebarDropModelTests {
         )
     }
 
-    /// 30pt rows from y=40 (optionally gapped), rows indented 14pt per
+    /// 30pt rows from y=40 (optionally gapped), rows indented 10pt per
     /// nesting level, a 17pt divider between the zones — a simplified but
     /// faithful layout.
     private func layout(
@@ -48,7 +48,7 @@ struct SidebarDropModelTests {
         var frames: [UUID: CGRect] = [:]
         var y: CGFloat = 40
         for row in rows where row.zone == .pinned {
-            let x: CGFloat = 10 + 14 * CGFloat(row.depth)
+            let x: CGFloat = 10 + 10 * CGFloat(row.depth)
             frames[row.id] = CGRect(x: x, y: y, width: 244 - x, height: 30)
             y += 30 + gap
         }
@@ -221,7 +221,7 @@ struct SidebarDropModelTests {
         // child-depth line.
         let nested = resolution(resolver, y: 185, dragging: .tabs([fx.e2]), delta: 14)
         #expect(nested.proposal?.target == .appendToFolder(fx.folderF))
-        #expect(nested.proposal?.indicator == .line(y: 190, minX: 28, maxX: 240))
+        #expect(nested.proposal?.indicator == .line(y: 190, minX: 24, maxX: 240))
 
         // Top quarter of G resolves the same gap.
         #expect(target(resolver, y: 193, dragging: .tabs([fx.e2]), delta: 14) == .appendToFolder(fx.folderF))
@@ -291,7 +291,7 @@ struct SidebarDropModelTests {
         #expect(loose.proposal?.indicator == .line(y: 40, minX: 14, maxX: 240))
         // Before child f1: indented to child depth (row x=24).
         let child = resolution(resolver, y: 135, dragging: .tabs([fx.e2]))
-        #expect(child.proposal?.indicator == .line(y: 130, minX: 28, maxX: 240))
+        #expect(child.proposal?.indicator == .line(y: 130, minX: 24, maxX: 240))
     }
 
     // MARK: Folder projection
@@ -452,7 +452,7 @@ struct SidebarDropModelTests {
         let fx = makeNestedFixture()
         let resolver = makeNestedResolver(fx, collapsed: [fx.folderQ])
         // The gap after c1 closes C and P at once: no travel stays at the
-        // top level, each 14pt of rightward travel nests one level deeper.
+        // top level, each 10pt of rightward travel nests one level deeper.
         #expect(target(resolver, y: 185, dragging: .tabs([fx.e1])) == .insertLooseBefore(fx.folderQ))
         #expect(target(resolver, y: 185, dragging: .tabs([fx.e1]), delta: 14) == .appendToFolder(fx.folderP))
         #expect(target(resolver, y: 185, dragging: .tabs([fx.e1]), delta: 28) == .appendToFolder(fx.folderC))

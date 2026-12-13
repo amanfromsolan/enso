@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="64" height="64" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#66caff" stop-opacity="1"/><stop offset="0.5" stop-color="#228fff" stop-opacity="1"/><stop offset="1" stop-color="#085dec" stop-opacity="1"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset="0.3333333333333333" stop-color="#ffffff" stop-opacity=".13"/><stop offset="0.6666666666666666" stop-color="#ffffff" stop-opacity=".04"/><stop offset="1" stop-color="#ffffff" stop-opacity=".16"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="1"/><stop offset="1" stop-color="#f1f1f6" stop-opacity="1"/></linearGradient>
+<linearGradient id="silver" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="1"/><stop offset="0.5" stop-color="#d8dfe6" stop-opacity="1"/><stop offset="1" stop-color="#f9fbff" stop-opacity="1"/></linearGradient>
+<filter id="shadow" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB">
+  <feDropShadow dx="0" dy=".6" stdDeviation=".48" flood-color="#100921" flood-opacity=".34"/>
+  <feDropShadow dx="0" dy="1" stdDeviation="1.15" flood-color="#13052d" flood-opacity=".12"/>
+</filter>
+
+
+</defs>
+<path d="M14 0H26C30.9 0 33 .5 35.3 2.05A10 10 0 0 1 37.95 4.7C39.5 7 40 9.1 40 14V26C40 30.9 39.5 33 37.95 35.3A10 10 0 0 1 35.3 37.95C33 39.5 30.9 40 26 40H14C9.1 40 7 39.5 4.7 37.95A10 10 0 0 1 2.05 35.3C.5 33 0 30.9 0 26V14C0 9.1 .5 7 2.05 4.7A10 10 0 0 1 4.7 2.05C7 .5 9.1 0 14 0Z" fill="url(#body)" />
+
+<g transform="translate(.35 .35) scale(.9825)"><path d="M14 0H26C30.9 0 33 .5 35.3 2.05A10 10 0 0 1 37.95 4.7C39.5 7 40 9.1 40 14V26C40 30.9 39.5 33 37.95 35.3A10 10 0 0 1 35.3 37.95C33 39.5 30.9 40 26 40H14C9.1 40 7 39.5 4.7 37.95A10 10 0 0 1 2.05 35.3C.5 33 0 30.9 0 26V14C0 9.1 .5 7 2.05 4.7A10 10 0 0 1 4.7 2.05C7 .5 9.1 0 14 0Z" fill="none" stroke="url(#rim)" stroke-width="0.7"/></g>
+<g filter="url(#shadow)"><path d="M13 7.5H27" fill="none" stroke="#bce2ff" stroke-width="2.25"/><path d="M10 11.7H30" fill="none" stroke="#e6f6ff" stroke-width="2.4"/><rect x="7.3" y="16" width="25.4" height="16.4" rx="3.7" fill="#ffffff26" stroke="white" stroke-width="2.5"/></g>
+</svg>

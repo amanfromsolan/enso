@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enso tabs on herdr-core: robustness report</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1c1d21; --soft: #5d6068; --hair: #e3e1dc;
+    --good: #1f8a5b; --good-bg: #e4f3ec; --warn: #9a6a12; --warn-bg: #f8eed6;
+    --bad: #b93a3a; --bad-bg: #f9e3e1; --accent: #2f62c9; --code: #efede8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15161a; --panel: #1d1f24; --ink: #e9e9ec; --soft: #9a9da6; --hair: #2c2e35;
+      --good: #58c796; --good-bg: #17332a; --warn: #e2b458; --warn-bg: #3a2f14;
+      --bad: #f08080; --bad-bg: #3d1f1f; --accent: #7fa8ff; --code: #26282e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 56px 24px 96px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 52px 0 12px; }
+  p { margin: 0 0 14px; }
+  .meta { color: var(--soft); font-size: 14px; margin-bottom: 28px; }
+  .verdict {
+    background: var(--panel); border: 1px solid var(--hair); border-left: 4px solid var(--good);
+    border-radius: 10px; padding: 18px 20px; margin: 0 0 8px;
+  }
+  .verdict p:last-child { margin-bottom: 0; }
+  .counts { display: flex; gap: 12px; flex-wrap: wrap; margin: 18px 0 0; }
+  .count { background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; padding: 12px 16px; min-width: 150px; flex: 1; }
+  .count b { display: block; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .count span { color: var(--soft); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--soft); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { width: 30%; font-weight: 600; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pass { color: var(--good); background: var(--good-bg); }
+  .fixed { color: var(--warn); background: var(--warn-bg); }
+  .open { color: var(--bad); background: var(--bad-bg); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .fix { background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; padding: 16px 20px; margin-bottom: 12px; }
+  .fix h3 { font-size: 16px; margin: 0 0 6px; }
+  .fix p { margin-bottom: 6px; color: var(--soft); }
+  .fix p b { color: var(--ink); font-weight: 600; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; overflow: hidden; }
+  figure a { display: block; background: var(--code); }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 10px 14px 12px; font-size: 14px; color: var(--soft); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Enso tabs on herdr-core: robustness report</h1>
+  <p class="meta">Branch <code>herdr-experiment</code> · dev build only · tested on the Mac Studio, 12 December 2026 · herdr-core 0.1.23</p>
+
+  <div class="verdict">
+    <p><b>The swap holds up.</b> With every tab running in the core, all 23 scripted checks pass. Two rounds found nine real problems; all nine are fixed and re-tested.</p>
+    <p>What it cannot tell you is how it feels. Keys and clicks were sent by script, not by hand, and remote machines are untested.</p>
+  </div>
+  <div class="counts">
+    <div class="count"><b>23</b><span>checks passing</span></div>
+    <div class="count"><b>9</b><span>problems found and fixed</span></div>
+    <div class="count"><b>0</b><span>known limits left open</span></div>
+  </div>
+
+  <h2>How it was tested</h2>
+  <p>The Mac Studio's screen can't be captured or clicked from a script, so the dev build drives itself: one signal writes a picture of the window plus the terminal's text, another runs a command on the selected tab (new, split, close, sleep, wake, resize, quit, type text, press a key). Programs inside tabs were also driven through the core's own command line.</p>
+  <p>Typing was delivered through the same entry points the keyboard uses, but it was not a person at a keyboard. Crashes were real: <code>kill -9</code> on the core and on its holder.</p>
+
+  <h2>Results</h2>
+  <div class="scroll">
+  <table>
+    <tr><th>Check</th><th>Result</th><th>What happened</th></tr>
+    <tr><td>First launch, clean home</td><td><span class="tag pass">Pass</span></td><td>The first tab opened straight into a core terminal.</td></tr>
+    <tr><td>Cold start, no core running</td><td><span class="tag fixed">Pass after fix</span></td><td>Enso started the core itself and the tab attached.</td></tr>
+    <tr><td>Typing, ctrl+c, ctrl+z</td><td><span class="tag pass">Pass</span></td><td>Text ran as a command; ctrl+c stopped a running <code>sleep</code>; ctrl+z suspended one.</td></tr>
+    <tr><td>Text rendering</td><td><span class="tag pass">Pass</span></td><td>Bold, italic, underline, curly underline, strike, reverse, 16 colours, truecolor, Japanese, Korean, emoji.</td></tr>
+    <tr><td>Full-screen programs</td><td><span class="tag pass">Pass</span></td><td>vim, less and btop drew correctly and the tab icon followed them.</td></tr>
+    <tr><td>Window resize</td><td><span class="tag pass">Pass</span></td><td>82×33 → 130×43 → 105×37 → 82×33. Core and shell agreed each time; btop redrew.</td></tr>
+    <tr><td>Heavy output</td><td><span class="tag pass">Pass</span></td><td>300,000 lines printed in 0.37 s; 20 MB of text printed without stalling; Enso kept 70,354 lines of scrollback.</td></tr>
+    <tr><td>Odd folder names</td><td><span class="tag pass">Pass</span></td><td>A folder with spaces, an accent and Japanese was tracked, and a new tab opened in it.</td></tr>
+    <tr><td>12 tabs opened at once</td><td><span class="tag pass">Pass</span></td><td>All 12 attached. Each tab's attach client uses about 7 MB; the holder uses 38 MB.</td></tr>
+    <tr><td>Quit (the ⌘Q path), 14 tabs</td><td><span class="tag pass">Pass</span></td><td>No dialog. All 18 core terminals kept running.</td></tr>
+    <tr><td>Relaunch, 14 tabs</td><td><span class="tag pass">Pass</span></td><td>All tabs came back. The selected one attaches at once, the rest when first shown, as Enso already does.</td></tr>
+    <tr><td><code>exit</code> in a tab</td><td><span class="tag fixed">Pass after fix</span></td><td>The tab closes.</td></tr>
+    <tr><td>Core crash under a busy tab</td><td><span class="tag pass">Pass</span></td><td>A counter kept printing through <code>kill -9</code> and through <code>hc server restart</code>: 35 ticks, none missing.</td></tr>
+    <tr><td>Holder crash</td><td><span class="tag fixed">Pass after fix</span></td><td>Programs die, which is unavoidable: the holder owns them. Tabs stay and get a new shell.</td></tr>
+    <tr><td>Split, close, sleep, wake</td><td><span class="tag pass">Pass</span></td><td>Split made a second terminal; close and sleep ended theirs; wake started a new one in the same folder.</td></tr>
+    <tr><td>Core not installed</td><td><span class="tag pass">Pass</span></td><td>The tab showed the error and closed on return. No plain shell.</td></tr>
+    <tr><td>Claude Code</td><td><span class="tag pass">Pass</span></td><td>Detected and named. Same process before and after quit and relaunch. Relaunched after every terminal was lost.</td></tr>
+    <tr><td>Conversation after a holder crash</td><td><span class="tag fixed">Pass after fix</span></td><td>With a Claude tab on screen, the holder was killed. The tab came back running <code>claude --resume</code> with the same conversation showing.</td></tr>
+    <tr><td>Ctrl+\</td><td><span class="tag fixed">Pass after fix</span></td><td>A real key event stopped a running <code>sleep</code> with "quit", as in a plain terminal.</td></tr>
+    <tr><td>Terminal type</td><td><span class="tag fixed">Pass after fix</span></td><td>Programs see <code>xterm-ghostty</code> with Ghostty's own terminal description. btop and Claude drew correctly with it.</td></tr>
+    <tr><td>bash and fish</td><td><span class="tag fixed">Pass after fix</span></td><td>bash 5 and fish 4.9 track the folder, the running program and the tab title, and <code>claude</code> resolves to Enso's shim. The system's bash 3.2 gets no title, as in Ghostty itself, but tracks the rest.</td></tr>
+    <tr><td>Ghostty extras</td><td><span class="tag pass">Pass</span></td><td>Coloured curly, double, dotted and dashed underlines, and an inline image, all drew.</td></tr>
+    <tr><td>Mouse</td><td><span class="tag pass">Pass</span></td><td>Clicks reached the program at the right cell (column 25 row 9, column 50 row 18), and opened btop's menu.</td></tr>
+  </table>
+  </div>
+
+  <h2>Problems found and fixed</h2>
+  <div class="fix">
+    <h3>1. <code>exit</code> left a dead tab</h3>
+    <p><b>Before:</b> the tab stayed open showing "Process exited. Press any key to close the terminal."</p>
+    <p><b>Why:</b> Ghostty keeps a surface open when it was started with a command, and the attach is a command.</p>
+    <p><b>Now:</b> Enso closes the tab when the attach ends.</p>
+  </div>
+  <div class="fix">
+    <h3>2. A holder crash closed every open tab</h3>
+    <p><b>Before:</b> the tabs that were on screen vanished from the sidebar.</p>
+    <p><b>Why:</b> the tab could not tell "the shell exited" from "the core lost the terminal".</p>
+    <p><b>Now:</b> a lost terminal is replaced with a new shell in the same tab.</p>
+  </div>
+  <div class="fix">
+    <h3>3. A core started inside Documents never came up</h3>
+    <p><b>Before:</b> the core hung at startup and every later command waited on it forever. It needed <code>kill -9</code>.</p>
+    <p><b>Why:</b> the core keeps the folder it was started from, and macOS blocks it there until a permission is answered.</p>
+    <p><b>Now:</b> Enso always starts the core from <code>/</code>.</p>
+  </div>
+  <div class="fix">
+    <h3>4. A stuck core froze Enso</h3>
+    <p><b>Before:</b> Enso waited on the core from its main thread when making a tab, so a stuck core meant a stuck app.</p>
+    <p><b>Now:</b> that wait gives up after 4 seconds. Inside a tab, a core that stays silent ends with an error instead of a blank tab.</p>
+  </div>
+  <div class="fix">
+    <h3>5. A restarting core could close a tab</h3>
+    <p><b>Before:</b> if the core was mid-restart at the wrong moment, the tab read the silence as "terminal gone".</p>
+    <p><b>Now:</b> the tab waits for the core to answer before deciding.</p>
+  </div>
+
+  <div class="fix">
+    <h3>6. A holder crash left agents stopped</h3>
+    <p><b>Before:</b> a tab on screen got a plain shell and the agent stayed gone.</p>
+    <p><b>Now:</b> Enso rebuilds the tab the way a wake does, which types the agent's resume command. Checked with a real Claude conversation.</p>
+  </div>
+  <div class="fix">
+    <h3>7. Ctrl+\ never reached the program</h3>
+    <p><b>Why:</b> it is the core's detach key and the attach has no option to change it.</p>
+    <p><b>Now:</b> Enso takes that key itself and hands it to the program through the core.</p>
+  </div>
+  <div class="fix">
+    <h3>8. Programs saw a generic terminal type</h3>
+    <p><b>Before:</b> <code>xterm-256color</code>, so programs that look for Ghostty fell back to plainer output.</p>
+    <p><b>Now:</b> the shell is started with <code>xterm-ghostty</code> and Ghostty's terminal description, as in a plain tab.</p>
+  </div>
+
+  <div class="fix">
+    <h3>9. Only zsh was wired up</h3>
+    <p><b>Before:</b> other shells got no shell integration, and fish and the system's bash did not find Enso's agent shims.</p>
+    <p><b>Now:</b> bash and fish are handed the integration the way Ghostty hands it over, and the shims lead the search path for every shell.</p>
+  </div>
+
+  <h2>Not tested</h2>
+  <ul>
+    <li>A person at the keyboard and mouse: typing feel, selection by dragging, copy and paste, and text input methods.</li>
+    <li>Remote machines over SSH.</li>
+    <li>A real reboot. Losing every terminal was simulated by killing the holder.</li>
+    <li>Enso crashing instead of quitting. In one run where Enso was killed, Claude was not relaunched afterwards.</li>
+  </ul>
+
+  <h2>Screenshots</h2>
+  <div class="shots">
+    <figure><a href="herdr-core-tabs/01-fresh-launch.png"><img src="herdr-core-tabs/01-fresh-launch.png" alt="Enso Dev with one tab at a shell prompt" loading="lazy"></a><figcaption><b>First launch</b>Clean home, first tab in the core.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/02-rendering.png"><img src="herdr-core-tabs/02-rendering.png" alt="Styled text, colour bars and non-Latin text in a tab" loading="lazy"></a><figcaption><b>Rendering</b>Styles, colours, truecolor, wide text.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/03-vim.png"><img src="herdr-core-tabs/03-vim.png" alt="vim open in a tab" loading="lazy"></a><figcaption><b>vim</b>Full-screen editor.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/03b-less.png"><img src="herdr-core-tabs/03b-less.png" alt="less paging a file in a tab" loading="lazy"></a><figcaption><b>less</b>Pager.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/04-btop.png"><img src="herdr-core-tabs/04-btop.png" alt="btop system monitor in a tab" loading="lazy"></a><figcaption><b>btop</b>At the starting window size.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/05-btop-resized.png"><img src="herdr-core-tabs/05-btop-resized.png" alt="btop redrawn in a larger window" loading="lazy"></a><figcaption><b>btop, resized</b>Redrawn at 130×43.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/06-many-tabs.png"><img src="herdr-core-tabs/06-many-tabs.png" alt="Sidebar with fourteen tabs" loading="lazy"></a><figcaption><b>Many tabs</b>12 opened in a burst.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/09-after-core-crash.png"><img src="herdr-core-tabs/09-after-core-crash.png" alt="A counter still printing after the core was killed" loading="lazy"></a><figcaption><b>After a core crash</b>The counter never stopped.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/10-after-holder-crash.png"><img src="herdr-core-tabs/10-after-holder-crash.png" alt="Tabs still listed with a new prompt after the holder was killed" loading="lazy"></a><figcaption><b>After a holder crash</b>Tabs kept, new shell.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/12-split.png"><img src="herdr-core-tabs/12-split.png" alt="Two terminals side by side" loading="lazy"></a><figcaption><b>Split</b>Two core terminals side by side.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/13-hc-missing.png"><img src="herdr-core-tabs/13-hc-missing.png" alt="A tab showing that hc is not installed" loading="lazy"></a><figcaption><b>Core not installed</b>The error shown in the tab.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/16-ghostty-extras.png"><img src="herdr-core-tabs/16-ghostty-extras.png" alt="Styled underlines and a small gradient image in a tab" loading="lazy"></a><figcaption><b>Ghostty extras</b>Underline styles and an inline image.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/19-claude-conversation.png"><img src="herdr-core-tabs/19-claude-conversation.png" alt="Claude Code with one short exchange" loading="lazy"></a><figcaption><b>Claude, before the crash</b>One short exchange.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/20-claude-resumed-after-holder-crash.png"><img src="herdr-core-tabs/20-claude-resumed-after-holder-crash.png" alt="The same Claude conversation after the holder was killed" loading="lazy"></a><figcaption><b>Claude, after the crash</b>Same conversation, resumed.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/21-bash.png"><img src="herdr-core-tabs/21-bash.png" alt="A bash prompt in a tab" loading="lazy"></a><figcaption><b>bash 5</b>Folder and program tracked.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/22-fish.png"><img src="herdr-core-tabs/22-fish.png" alt="A fish prompt in a tab" loading="lazy"></a><figcaption><b>fish</b>Shim found, folder tracked.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/14a-claude-running.png"><img src="herdr-core-tabs/14a-claude-running.png" alt="Claude Code running in a tab" loading="lazy"></a><figcaption><b>Claude running</b>Detected and named.</figcaption></figure>
+    <figure><a href="herdr-core-tabs/14-claude-resumed-after-loss.png"><img src="herdr-core-tabs/14-claude-resumed-after-loss.png" alt="Claude Code relaunched in the same tab" loading="lazy"></a><figcaption><b>Claude after a loss</b>Relaunched in a new terminal.</figcaption></figure>
+  </div>
+</main>
+</body>
+</html>

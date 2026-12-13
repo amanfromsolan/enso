@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -1030,6 +1031,10 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     func close(sessionIDs: Set<TerminalSession.ID>) {
+        removeTabs(sessionIDs, stopTerminals: true)
+    }
+
+    private func removeTabs(_ sessionIDs: Set<TerminalSession.ID>, stopTerminals: Bool) {
         let orderedActive = activeSpace.sessions
         let anchorIndex = orderedActive.firstIndex { sessionIDs.contains($0.id) }
 
@@ -1055,6 +1060,8 @@ final class TerminalSessionStore: ObservableObject {
 
         for id in sessionIDs {
             GhosttySurfaceManager.shared.closeSurface(for: id)
+            sleepStops[id] = nil
+            if stopTerminals, persistToDisk { EnsoServer.stop(id) }
         }
         if persistToDisk, !stateFileIsReadOnly {
             // A closed tab can never resume its agent conversation — but
@@ -1091,6 +1098,13 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     // MARK: - Sleep / wake
+
+    // The sleeping card stays up until the old terminal is confirmed gone.
+    // In particular, the host must not mount a surface while a kill by name
+    // is still in flight. A second wake joins the first one.
+    private var sleepStops: [UUID: Task<Bool, Never>] = [:]
+    private var waking: Set<UUID> = []
+    var stopForSleep: ((UUID) -> Task<Bool, Never>)?
 
     /// Pinned tabs never die from their row affordance — they go to sleep:
     /// the shell (and anything running in it) ends to free resources, but
@@ -1170,6 +1184,9 @@ final class TerminalSessionStore: ObservableObject {
             // shell dies so the wake can respawn at the same size.
             let fontSize = GhosttySurfaceManager.shared.fontSize(for: id)
             GhosttySurfaceManager.shared.closeSurface(for: id)
+            if persistToDisk || stopForSleep != nil {
+                sleepStops[id] = (stopForSleep ?? EnsoServer.stop)(id)
+            }
             // A sleeping tab's attention banner leads nowhere; drop it with
             // the dot.
             onAttentionCleared?(id)
@@ -1205,6 +1222,33 @@ final class TerminalSessionStore: ObservableObject {
     /// background wake (context menu, palette) would otherwise clear the
     /// flag while the marker sat unconsumed and no shell ever spawned.
     func wake(sessionID: TerminalSession.ID) {
+        guard sessions.contains(where: { $0.id == sessionID && $0.isSleeping }) else { return }
+        guard persistToDisk || stopForSleep != nil else {
+            finishWake(sessionID)
+            return
+        }
+        guard waking.insert(sessionID).inserted else { return }
+        // On relaunch there is no in-memory task. Confirm the previous
+        // sleep completed, too, before consuming the saved conversation.
+        let stop = sleepStops[sessionID] ?? (stopForSleep ?? EnsoServer.stop)(sessionID)
+        Task { [weak self] in
+            let stopped = await stop.value
+            guard let self else { return }
+            self.waking.remove(sessionID)
+            self.sleepStops[sessionID] = nil
+            guard self.sessions.contains(where: { $0.id == sessionID && $0.isSleeping }) else { return }
+            if stopped {
+                self.finishWake(sessionID)
+            } else {
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t wake this tab"
+                alert.informativeText = "Enso Server couldn’t confirm that the previous terminal stopped. Your tab is saved. Try waking it again."
+                alert.runModal()
+            }
+        }
+    }
+
+    private func finishWake(_ sessionID: TerminalSession.ID) {
         guard let sleeping = sessions.first(where: { $0.id == sessionID }),
               sleeping.isSleeping else { return }
         // Consumed by this wake's mount; cleared so a later fresh spawn
@@ -1411,9 +1455,16 @@ final class TerminalSessionStore: ObservableObject {
             self?.updateWorkingDirectory(sessionID, to: pwd)
             TabAutoNamer.shared.noteActivity(sessionID)
         }
-        surfaceView.onSurfaceClose = { [weak self] in
-            self?.close(sessionID: sessionID)
+        let attachEnded: () -> Void = { [weak self] in
+            if EnsoServer.takeExit(sessionID) {
+                self?.removeTabs([sessionID], stopTerminals: false)
+            } else {
+                self?.rebuildLostTerminal(sessionID)
+            }
         }
+        surfaceView.onSurfaceClose = attachEnded
+        surfaceView.onChildExited = attachEnded
+        surfaceView.onDetachChord = { EnsoServer.sendDetachChord(to: sessionID) }
         surfaceView.onFocusGained = { [weak self] in
             self?.paneFocusDidGain(sessionID)
         }
@@ -1692,8 +1743,9 @@ final class TerminalSessionStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.foregroundCheckDelay) { [weak self] in
             guard let self else { return }
             self.pendingForegroundChecks.remove(sessionID)
-            let resolution = ForegroundProcessResolver.shared
-                .resolveForeground(forSessionMarker: ForegroundProcessResolver.marker(forTab: sessionID))
+            // A tab's program is not this app's descendant: the core, not
+            // the process table, says what is in its foreground.
+            let resolution = EnsoServerEvents.shared.resolution(for: sessionID)
             // Compute first, publish only on change: update() mutates
             // @Published state and re-renders the sidebar and header, so a
             // no-op detection — the steady state for a long-running agent
@@ -1703,6 +1755,40 @@ final class TerminalSessionStore: ObservableObject {
             guard detected != session.runningProcess else { return }
             self.update(sessionID) { $0.runningProcess = detected }
         }
+    }
+
+    /// The core lost this tab's terminal (its holder died). Give the tab a
+    /// new one the way a sleep and wake would, without the sleeping state:
+    /// note the agent that was running, drop the dead surface, mount a
+    /// fresh one, which types the agent's restore into the new shell.
+    func rebuildLostTerminal(_ sessionID: TerminalSession.ID) {
+        guard let session = sessions.first(where: { $0.id == sessionID }), !session.isSleeping else { return }
+        if persistToDisk, !stateFileIsReadOnly {
+            let agent = session.runningProcess.flatMap { process in
+                AgentSessionAdapterRegistry.all.contains { $0.agentID == process.rawValue } ? process : nil
+            }
+            AgentSessionStore.shared.recordSleep(forTab: sessionID, agent: agent)
+        }
+        let fontSize = GhosttySurfaceManager.shared.fontSize(for: sessionID)
+        GhosttySurfaceManager.shared.closeSurface(for: sessionID)
+        update(sessionID) { $0.runningProcess = nil }
+        if let live = sessions.first(where: { $0.id == sessionID }) {
+            mountWokenSurface(for: live, fontSize: fontSize)
+        }
+    }
+
+    /// A tab's folder and foreground program, as the core reports them.
+    func applyBoxForeground(
+        _ sessionID: TerminalSession.ID,
+        workingDirectory: String,
+        resolution: ForegroundResolution
+    ) {
+        updateWorkingDirectory(sessionID, to: workingDirectory)
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        let detected = TabProcess.detect(after: session.runningProcess, foreground: resolution)
+        guard detected != session.runningProcess else { return }
+        update(sessionID) { $0.runningProcess = detected }
+        save()
     }
 
     /// Shells commonly report the cwd as the title — sometimes pre-shortened
@@ -1898,9 +1984,29 @@ final class TerminalSessionStore: ObservableObject {
     static let ephemeralTTLDefaultsKey = "ephemeralTTLHours"
 
     func pruneExpiredEphemeralSessions() {
-        let expired = expiredEphemeralSessions()
+        guard !expiredEphemeralSessions().isEmpty else { return }
+        guard persistToDisk else {
+            pruneExpiredEphemeralSessions(liveNames: [])
+            return
+        }
+        // At launch we haven't received the first event snapshot yet. Ask
+        // once per sweep, then recheck selection, age and mounts after I/O.
+        Task { [weak self] in
+            let liveNames = await EnsoServer.liveTerminalNames()
+            self?.pruneExpiredEphemeralSessions(liveNames: liveNames)
+        }
+    }
+
+    func pruneExpiredEphemeralSessions(liveNames: Set<String>?, now: Date = .now) {
+        guard let liveNames else { return }
+        let expired = expiredEphemeralSessions(now: now).filter {
+            !liveNames.contains(EnsoServer.terminalName(for: $0.id))
+                && GhosttySurfaceManager.shared.existingView(for: $0.id) == nil
+                && (!persistToDisk || !AgentSessionStore.shared.hasPendingRestore(forTab: $0.id))
+        }
         guard !expired.isEmpty else { return }
-        close(sessionIDs: Set(expired.map(\.id)))
+        // Expiry is bookkeeping, never an instruction to kill a process.
+        removeTabs(Set(expired.map(\.id)), stopTerminals: false)
     }
 
     /// The unpinned tabs a sweep would close, and every exemption that

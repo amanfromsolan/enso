@@ -903,6 +903,52 @@ struct TerminalSessionStoreTests {
         #expect(!store.sessions.contains { $0.id == stale.id })
     }
 
+    @Test func expiryRequiresConfirmedAbsenceEvenBeforeVisitingATab() throws {
+        let dir = try makeTempDirectory("server-expiry")
+        let current = TerminalSession(title: "current", workingDirectory: dir)
+        let running = TerminalSession(title: "running", workingDirectory: dir)
+        let gone = TerminalSession(title: "gone", workingDirectory: dir)
+        let store = TerminalSessionStore(spaces: [
+            SidebarSpace(name: "Main", ephemeralSessions: [current, running, gone], lastSelection: current.id)
+        ], persistToDisk: false)
+        let later = Date.now.addingTimeInterval(72 * 3600)
+        let defaults = UserDefaults.standard
+        let key = TerminalSessionStore.ephemeralTTLDefaultsKey
+        let previous = defaults.object(forKey: key)
+        defaults.set(24, forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        store.pruneExpiredEphemeralSessions(liveNames: nil, now: later)
+        #expect(store.sessions.count == 3)
+        store.pruneExpiredEphemeralSessions(liveNames: [EnsoServer.terminalName(for: running.id)], now: later)
+        #expect(store.sessions.map(\.id) == [current.id, running.id])
+    }
+
+    @Test func immediateWakeWaitsForStopAndMountsOnce() async throws {
+        let dir = try makeTempDirectory("pending-stop")
+        let tab = TerminalSession(title: "agent", workingDirectory: dir)
+        let store = makeStore(folder: TerminalFolder(title: "project", sessions: [tab]), select: tab.id)
+        let (answers, finish) = AsyncStream<Bool>.makeStream()
+        var stops = 0
+        store.stopForSleep = { _ in
+            stops += 1
+            return Task { await answers.first(where: { _ in true }) ?? false }
+        }
+        var mounts = 0
+        store.wakeSurfaceMounter = { _ in mounts += 1 }
+        store.putToSleep(sessionID: tab.id)
+        store.wake(sessionID: tab.id)
+        store.wake(sessionID: tab.id)
+        #expect(store.selectedSession?.isSleeping == true)
+        #expect(mounts == 0)
+        finish.yield(true)
+        finish.finish()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while mounts == 0 && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(stops == 1)
+        #expect(mounts == 1)
+        #expect(store.selectedSession?.isSleeping == false)
+    }
+
     @Test func commandCloseIsTwoStepForPinnedTabs() throws {
         let dir = try makeTempDirectory("two-step")
         let pinned = TerminalSession(title: "pinned", workingDirectory: dir)
