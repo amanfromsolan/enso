@@ -9,11 +9,9 @@ the in-app parser only ever sees well-formed XHTML:
     - one change, written as a user-facing sentence
     a free-standing line becomes a paragraph (intro or footer prose)
 
-Inline [label](https://...) links are allowed anywhere and become
-<a href> — the GitHub release body renders them, and the What's New
-sheet shows them tappable. Anything fancier (**bold**, `code`, nested
-lists) is an error: release.sh runs this before building, so a
-malformed notes file stops the release instead of shipping.
+Bullets and paragraphs support [label](https://...) links and `inline code`.
+The app reads these as <a> and <code>. release.sh validates the notes
+before building so malformed notes stop the release.
 
 Usage: release_notes.py <notes.md>   (fragment on stdout, errors on stderr)
 """
@@ -22,34 +20,46 @@ import pathlib
 import re
 import sys
 
-LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+INLINE = re.compile(r"`(?P<code>[^`]+)`|\[(?P<label>[^\]`]+)\]\((?P<url>[^)\s`]+)\)")
 
 
 def render_inline(text: str, n: int, errors: list[str]) -> str | None:
-    """Escaped plain text plus [label](url) links; anything fancier errors."""
-    if "**" in text or "`" in text:
-        errors.append(
-            f"line {n}: inline markdown is not rendered — write plain text: {text[:60]}"
-        )
-        return None
-
+    """Recognize code and links in one pass so command arguments stay literal."""
     out: list[str] = []
     pos = 0
-    for m in LINK.finditer(text):
-        url = m.group(2)
-        if not url.startswith(("https://", "http://", "mailto:")):
-            errors.append(f"line {n}: link needs an absolute http(s)/mailto url: {url[:60]}")
+    for m in INLINE.finditer(text):
+        plain = text[pos : m.start()]
+        if not valid_plain(plain, n, errors):
             return None
-        out.append(html.escape(text[pos : m.start()]))
-        out.append(f'<a href="{html.escape(url, quote=True)}">{html.escape(m.group(1))}</a>')
+        out.append(html.escape(plain))
+        if (code := m["code"]) is not None:
+            if not code.strip():
+                errors.append(f"line {n}: empty inline code")
+                return None
+            out.append(f"<code>{html.escape(code)}</code>")
+        else:
+            if not valid_plain(m["label"], n, errors):
+                return None
+            url = m["url"]
+            if not url.startswith(("https://", "http://", "mailto:")):
+                errors.append(f"line {n}: link needs an absolute http(s)/mailto url: {url[:60]}")
+                return None
+            out.append(f'<a href="{html.escape(url)}">{html.escape(m["label"])}</a>')
         pos = m.end()
 
     rest = text[pos:]
-    if "](" in rest:
-        errors.append(f"line {n}: malformed link: {rest[:60]}")
+    if not valid_plain(rest, n, errors):
         return None
     out.append(html.escape(rest))
     return "".join(out)
+
+
+def valid_plain(text: str, n: int, errors: list[str]) -> bool:
+    for marker, error in (("`", "malformed inline code"), ("](", "malformed link"), ("**", "bold is unsupported")):
+        if marker in text:
+            errors.append(f"line {n}: {error}: {text[:60]}")
+            return False
+    return True
 
 
 def main() -> int:
@@ -77,6 +87,8 @@ def main() -> int:
             title = line[3:].strip()
             if not title:
                 errors.append(f"line {n}: empty section title")
+                continue
+            if not valid_plain(title, n, errors):
                 continue
             if list_open:
                 out.append("</ul>")

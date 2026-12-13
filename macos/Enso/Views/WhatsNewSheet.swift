@@ -34,6 +34,35 @@ struct WhatsNewSheet: View {
 
             static func bullet(_ text: String) -> Item { Item(text: text) }
             static func paragraph(_ text: String) -> Item { Item(text: text, isParagraph: true) }
+
+            /// Match only the forms rebuilt by ReleaseNotesParser. In particular,
+            /// never turn a link-shaped command argument into a clickable link.
+            var attributedText: AttributedString {
+                var result = AttributedString()
+                var start = text.startIndex
+                let inline = /`([^`]+)`|\[([^\]`]+)\]\(([^)\s`]+)\)/
+                for match in text.matches(of: inline) {
+                    result += AttributedString(text[start..<match.range.lowerBound])
+                    if let code = match.1 {
+                        var command = AttributedString(code)
+                        command.font = .system(size: isParagraph ? 13 : 14, weight: .medium, design: .monospaced)
+                        command.foregroundColor = Theme.text(0.93)
+                        command.backgroundColor = Theme.ink.opacity(0.09)
+                        result += command
+                    } else if let label = match.2, let href = match.3,
+                              let url = URL(string: String(href)), url.scheme != nil {
+                        var link = AttributedString(label)
+                        link.link = url
+                        link.underlineStyle = .single
+                        result += link
+                    } else {
+                        result += AttributedString(match.0)
+                    }
+                    start = match.range.upperBound
+                }
+                result += AttributedString(text[start...])
+                return result
+            }
         }
     }
 
@@ -207,7 +236,7 @@ struct WhatsNewSheet: View {
 
                 ForEach(section.items, id: \.self) { item in
                     if item.isParagraph {
-                        Text(Self.attributedItem(item.text))
+                        Text(item.attributedText)
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.text(0.55))
                             .lineSpacing(3)
@@ -220,7 +249,7 @@ struct WhatsNewSheet: View {
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(Theme.text(0.35))
 
-                            Text(Self.attributedItem(item.text))
+                            Text(item.attributedText)
                                 .font(.system(size: 15))
                                 .foregroundStyle(Theme.text(0.78))
                                 .lineSpacing(3.5)
@@ -231,39 +260,6 @@ struct WhatsNewSheet: View {
                 }
             }
         }
-
-        /// Items carry links as markdown-style "[label](url)" (rebuilt by
-        /// ReleaseNotesParser from the appcast's <a> tags). Only that one
-        /// pattern is interpreted — full markdown parsing would mangle
-        /// prose from hand-edited appcasts.
-        private static func attributedItem(_ item: String) -> AttributedString {
-            var result = AttributedString()
-            var rest = item[...]
-            while let open = rest.firstIndex(of: "["),
-                  let separator = rest.range(of: "](", range: open..<rest.endIndex),
-                  let close = rest[separator.upperBound...].firstIndex(of: ")") {
-                let label = String(rest[rest.index(after: open)..<separator.lowerBound])
-                guard
-                    !label.isEmpty,
-                    let url = URL(string: String(rest[separator.upperBound..<close])),
-                    url.scheme != nil
-                else {
-                    // Not a link after all; emit through the bracket and
-                    // keep scanning what follows it.
-                    result += AttributedString(String(rest[...open]))
-                    rest = rest[rest.index(after: open)...]
-                    continue
-                }
-                result += AttributedString(String(rest[..<open]))
-                var linked = AttributedString(label)
-                linked.link = url
-                linked.underlineStyle = .single
-                result += linked
-                rest = rest[rest.index(after: close)...]
-            }
-            result += AttributedString(String(rest))
-            return result
-        }
     }
 }
 
@@ -273,7 +269,7 @@ extension WhatsNewSheet.Content {
         version: "0.5.0",
         sections: [
             .init(title: "New", items: [
-                .bullet("Release notes now show up right here when an update is ready — no more guessing what changed."),
+                .bullet("Run `enso sidebar` to see your workspace."),
                 .bullet("Right-click a folder in Finder → New Enso Terminal Here."),
                 .paragraph("Both suggested by [@someone](https://github.com/someone). Thanks!")
             ]),
