@@ -982,7 +982,8 @@ struct CommandCenterView: View {
                 }
             }
         }
-        .frame(width: 560)
+        // Shrinks with the terminal column in a narrow window.
+        .frame(maxWidth: 560)
         .paletteCardChrome()
         .onAppear {
             center.openWindow = openWindow

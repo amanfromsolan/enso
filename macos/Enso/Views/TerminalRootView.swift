@@ -88,6 +88,7 @@ struct TerminalRootView: View {
                                 .allowsHitTesting(false)
 
                             TabSwitcherHUD(switcher: switcher, store: store)
+                                .padding(.horizontal, 12)
                         }
                     }
                 }
@@ -215,6 +216,7 @@ struct TerminalRootView: View {
                         // slot stays vertically centered, so the search bar
                         // never moves as results grow or shrink.
                         CommandCenterView(center: commandCenter)
+                            .padding(.horizontal, 12)
                             .frame(height: 480, alignment: .top)
                             .padding(.bottom, 110)
                             .frame(maxWidth: .infinity)

@@ -220,7 +220,11 @@ struct EnsoApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(store: sessionStore)
-                .frame(minWidth: 920, minHeight: 560)
+                // Narrow enough to sit beside another window: just under
+                // 40% of a 14-inch MacBook's 1512pt default width. The
+                // sidebar stays put at any width; hiding it is the user's
+                // call.
+                .frame(minWidth: 580, minHeight: 560)
                 .onAppear {
                     TabAutoNamer.shared.configure(store: sessionStore)
                     ServiceProvider.shared.attach(store: sessionStore)
