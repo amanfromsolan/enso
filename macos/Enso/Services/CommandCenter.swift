@@ -1186,6 +1186,9 @@ enum PaletteFont {
         .system(size: 14, weight: weight)
     }
 
+    /// The pane header's folder and title: between medium and semibold.
+    static let paneTitle = Font(variableSystemFont(size: 13, wght: 550))
+
     /// Row context, section headers and hints.
     static func secondary(_ weight: Font.Weight = .regular) -> Font {
         .system(size: 12, weight: weight)

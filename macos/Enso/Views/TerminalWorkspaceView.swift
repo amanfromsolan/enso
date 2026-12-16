@@ -6,6 +6,8 @@ struct TerminalWorkspaceView: View {
     /// The single card's live corner radius (concentric with the window);
     /// split panes reuse it so each pane card matches the card exactly.
     let cardCornerRadius: CGFloat
+    /// Where the window's own controls end; see SplitLayoutHostView.
+    let windowControlsEnd: CGFloat
 
     /// The selected UNSPLIT tab while it sleeps — the workspace then draws
     /// the full sleeping card in the single-card chrome. A sleeping pane
@@ -30,16 +32,14 @@ struct TerminalWorkspaceView: View {
         // and space switches so the Metal surface swap lands in the
         // same commit as SwiftUI's redraw (see GhosttyTerminalHostView).
         // Selecting any pane of a split shows the whole container. Each
-        // pane draws its own in-pane header (the original strip when the
-        // pane is wide, the stacked compact variant when its laid-out
-        // width falls under the responsive threshold), so no chrome sits
-        // above or across the splits — dividers run edge to edge through
-        // the card.
+        // pane draws its own in-pane header, so no chrome sits above or
+        // across the splits — dividers run edge to edge through the card.
         GhosttyTerminalHostView(
             session: store.selectedSession,
             container: store.selectedSession.flatMap { store.splitContainer(containing: $0.id) },
             store: store,
-            paneCornerRadius: cardCornerRadius
+            paneCornerRadius: cardCornerRadius,
+            windowControlsEnd: windowControlsEnd
         )
         .overlay {
             if store.selectedSession == nil {
@@ -173,5 +173,5 @@ private struct SleepingTabCard: View {
 }
 
 #Preview {
-    TerminalWorkspaceView(store: .preview, cardCornerRadius: 10)
+    TerminalWorkspaceView(store: .preview, cardCornerRadius: 10, windowControlsEnd: 0)
 }

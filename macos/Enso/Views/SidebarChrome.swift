@@ -434,7 +434,7 @@ struct SidebarTopBar: View {
 }
 
 /// The space menu as a real NSMenu popped from the label: SwiftUI's `Menu`
-/// styles impose their own label metrics. Same shape as PaneOverflowMenu.
+/// styles impose their own label metrics. Same shape as PaneHeaderMenu.
 @MainActor
 final class SidebarSpaceMenu {
     enum Entry {
