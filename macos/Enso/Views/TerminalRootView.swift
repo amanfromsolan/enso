@@ -119,12 +119,10 @@ struct TerminalRootView: View {
                     WindowDragHandle().frame(height: WindowCornerRadiusReader.inset)
                 }
         }
-        // The active space's colour: the tonal surface under the sidebar
-        // and the deeper gutter step around the card, over the frost.
-        // Nothing at all for an uncoloured space. Inside the sidebar
-        // toggle's animation so the surface tracks the sliding column.
-        .background(alignment: .leading) {
-            SpaceToneGround(sidebarWidth: store.isSidebarVisible ? store.sidebarWidth : 0)
+        // The active space's colour over the frost. Nothing at all for an
+        // uncoloured space.
+        .background {
+            SpaceToneGround()
                 .spaceTone(from: store.toneDriver)
         }
         // Pinning while peeked commits instantly: the panel is already on

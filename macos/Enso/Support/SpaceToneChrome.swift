@@ -385,20 +385,18 @@ extension View {
     }
 }
 
-/// The sidebar ground and the gutter: the tonal surface laid over the frost
-/// under the sidebar, the deeper gutter step everywhere else (around the
-/// terminal card). Draws nothing for an uncoloured space.
+/// The tonal surface laid over the frost, under the sidebar and around the
+/// terminal card alike. One tone on purpose: a deeper step around the card
+/// met the sidebar in a hard line at the card's corner, and read as a
+/// clipped shadow. Draws nothing for an uncoloured space.
 struct SpaceToneGround: View {
-    var sidebarWidth: CGFloat
     @Environment(\.spaceTone) private var tone
 
     var body: some View {
         if !tone.isNeutral {
-            HStack(spacing: 0) {
-                Rectangle().fill(Tone.surface).frame(width: sidebarWidth)
-                Rectangle().fill(Tone.gutter)
-            }
-            .allowsHitTesting(false)
+            Rectangle()
+                .fill(Tone.surface)
+                .allowsHitTesting(false)
         }
     }
 }
