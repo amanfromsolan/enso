@@ -79,7 +79,7 @@ struct PaneFolderPicker: View {
 
     private func label(_ folder: TerminalFolder) -> some View {
         HStack(spacing: 5) {
-            Image("FolderOpen16")
+            Image("FolderClosed16")
                 .resizable()
                 .renderingMode(.template)
                 .aspectRatio(contentMode: .fit)
