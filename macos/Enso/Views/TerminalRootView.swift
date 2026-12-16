@@ -147,6 +147,12 @@ struct TerminalRootView: View {
             onFullScreenChange: { isFullScreen = $0 },
             onControlsEndChange: { windowControlsEnd = $0 }
         ))
+        // In full screen the toolbar that seats the traffic lights would
+        // hold a blank bar across the top. This keeps it away until the
+        // pointer reaches the screen's top edge, then slides it in over the
+        // content with the menu bar. TrafficLightInset trims what slides in
+        // to just the lights.
+        .windowToolbarFullScreenVisibility(.onHover)
         // Publishes the window's live corner radius up into the card radius so
         // the two curves stay concentric.
         .background(WindowCornerRadiusReader { cardCornerRadius = $0 })
@@ -795,6 +801,11 @@ struct WindowCornerRadiusReader: NSViewRepresentable {
 /// card slides underneath and the pane header there makes room.
 /// Also hosts the sidebar toggle in the titlebar as a "fourth light":
 /// constrained to the zoom button with the lights' own gap.
+///
+/// In full screen AppKit moves the titlebar, real buttons included, into a
+/// strip of its own that it reveals at the top edge. The strip is as wide as
+/// the screen and would cover the pane header, so its background goes and the
+/// lights get a capsule instead.
 private struct TrafficLightInset: NSViewRepresentable {
     /// The titlebar toggle lives in its own hosting view, outside the root's
     /// environment, so it takes the space tone straight from the driver.
@@ -842,45 +853,53 @@ private struct TrafficLightInset: NSViewRepresentable {
         private var isOnTerminal = false
         private var toggleAction: () -> Void = {}
         private var toggleHost: NSHostingView<TitlebarSidebarToggle>?
+        private var capsuleHost: NSHostingView<FullScreenLightsCapsule>?
 
         nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+        /// Pointer watchers, only while in full screen.
+        nonisolated(unsafe) private var pointerMonitors: [Any] = []
 
         deinit {
             observers.forEach { NotificationCenter.default.removeObserver($0) }
+            pointerMonitors.forEach { NSEvent.removeMonitor($0) }
         }
 
         func attach(to window: NSWindow?) {
             guard let window, self.window !== window else { return }
             self.window = window
 
-            // The window may already be in full screen (state restoration
-            // relaunches straight into it), in which case the toolbar must
-            // not be installed — see below.
+            // State restoration relaunches straight into full screen, past the
+            // moment SwiftUI's `.onHover` is read, and a toolbar would stay on
+            // screen. Without one, AppKit reveals its plain titlebar there
+            // until the window first leaves full screen.
             let startsFullScreen = window.styleMask.contains(.fullScreen)
-            if !startsFullScreen {
-                installToolbar(in: window)
-            }
+            if !startsFullScreen { installToolbar(in: window) }
             window.titlebarAppearsTransparent = true
 
-            // In full screen the titlebar stops overlaying and the unified
-            // toolbar reserves real layout space — a giant blank bar across
-            // the top. Drop the toolbar for the duration; the lowered
-            // traffic lights only matter in windowed mode anyway.
+            let center = NotificationCenter.default
             observers = [
-                NotificationCenter.default.addObserver(
+                center.addObserver(
                     forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
                 ) { [weak self] _ in
-                    Task { @MainActor in self?.setFullScreen(true) }
+                    Task { @MainActor [weak self] in self?.setFullScreen(true) }
                 },
-                NotificationCenter.default.addObserver(
+                // The strip exists only once the transition is over.
+                center.addObserver(
+                    forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.trimFullScreenStrip() }
+                },
+                center.addObserver(
                     forName: NSWindow.willExitFullScreenNotification, object: window, queue: .main
                 ) { [weak self] _ in
-                    Task { @MainActor in self?.setFullScreen(false) }
+                    Task { @MainActor [weak self] in self?.setFullScreen(false) }
                 },
             ]
 
             installToggle(in: window)
+            installCapsule(in: window)
             setFullScreen(startsFullScreen, force: true)
+            trimFullScreenStrip()
         }
 
         /// Empty unified toolbar: AppKit gives the titlebar its taller
@@ -900,21 +919,76 @@ private struct TrafficLightInset: NSViewRepresentable {
         }
 
         /// Full screen shows a content-hosted toggle instead; conceal the
-        /// titlebar copy so the reveal strip doesn't show a duplicate, swap
-        /// the toolbar out/in, and report upward for the SwiftUI overlay.
+        /// titlebar copy so the reveal strip doesn't show a duplicate, and
+        /// report upward for the SwiftUI overlay.
         private func setFullScreen(_ fullScreen: Bool, force: Bool = false) {
             guard force || fullScreen != isFullScreen else { return }
             isFullScreen = fullScreen
-            if let window {
-                if fullScreen {
-                    window.toolbar = nil
-                } else if window.toolbar == nil {
-                    installToolbar(in: window)
-                }
+            // Shown by trimFullScreenStrip, once the lights are in the strip.
+            if !fullScreen {
+                setStripBare(false)
+                if let window, window.toolbar == nil { installToolbar(in: window) }
             }
             pushToggleState()
             onFullScreenChange(fullScreen)
             reportControlsEnd()
+        }
+
+        private func trimFullScreenStrip() {
+            // The plain titlebar is too shallow for the capsule.
+            if isFullScreen, window?.toolbar != nil { setStripBare(true) }
+        }
+
+        /// Swaps the strip's full-width background for the capsule, or back.
+        /// No public API clears that background (checked on macOS 27: toolbar
+        /// background visibility, separator style and a clear window all
+        /// leave it), so this finds AppKit's view by name. If the name ever
+        /// changes, the strip keeps its background and works as before.
+        private func setStripBare(_ bare: Bool) {
+            capsuleHost?.isHidden = !bare
+            let titlebar = window?.standardWindowButton(.closeButton)?.superview
+            for view in titlebar?.superview?.subviews ?? [] where view.className == "NSTitlebarBackgroundView" {
+                // Not isHidden: AppKit sets that itself and would show it again.
+                view.alphaValue = bare ? 0 : 1
+            }
+            setPassingClicksThrough(bare)
+        }
+
+        /// With its background gone the strip is see-through but still as wide
+        /// as the screen, and AppKit has it take every click. Let it have only
+        /// those on the capsule, so the pane header below keeps working.
+        private func setPassingClicksThrough(_ on: Bool) {
+            pointerMonitors.forEach { NSEvent.removeMonitor($0) }
+            pointerMonitors = []
+            guard on else {
+                strip?.ignoresMouseEvents = false
+                return
+            }
+            // Global too: on a second display the pointer can reach the lights
+            // while another app is active.
+            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+            if let local = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.aimStrip() }
+                return event
+            }) { pointerMonitors.append(local) }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+                MainActor.assumeIsolated { self?.aimStrip() }
+            }) { pointerMonitors.append(global) }
+            aimStrip()
+        }
+
+        /// AppKit's window for the revealed titlebar, while there is one.
+        private var strip: NSWindow? {
+            guard let host = capsuleHost?.window, host !== window else { return nil }
+            return host
+        }
+
+        private func aimStrip() {
+            // A press that began on a light finishes there.
+            guard NSEvent.pressedMouseButtons == 0, let strip, let capsuleHost else { return }
+            let capsule = strip.convertToScreen(capsuleHost.convert(capsuleHost.bounds, to: nil))
+            let passes = !capsule.contains(NSEvent.mouseLocation)
+            if strip.ignoresMouseEvents != passes { strip.ignoresMouseEvents = passes }
         }
 
         /// Full screen tucks the lights away and leaves only the toggle the
@@ -969,8 +1043,37 @@ private struct TrafficLightInset: NSViewRepresentable {
             })
         }
 
+        /// Behind the lights and attached to them, so it goes wherever AppKit
+        /// puts them.
+        private func installCapsule(in window: NSWindow) {
+            guard
+                capsuleHost == nil, let toneDriver,
+                let close = window.standardWindowButton(.closeButton),
+                let zoom = window.standardWindowButton(.zoomButton),
+                let titlebar = close.superview
+            else { return }
+
+            let host = NSHostingView(rootView: FullScreenLightsCapsule(
+                isOnTerminal: isOnTerminal, toneDriver: toneDriver
+            ))
+            host.translatesAutoresizingMaskIntoConstraints = false
+            host.isHidden = true
+            titlebar.addSubview(host, positioned: .below, relativeTo: close)
+            let inset = FullScreenLightsCapsule.inset
+            NSLayoutConstraint.activate([
+                host.leadingAnchor.constraint(equalTo: close.leadingAnchor, constant: -inset),
+                host.trailingAnchor.constraint(equalTo: zoom.trailingAnchor, constant: inset),
+                host.topAnchor.constraint(equalTo: close.topAnchor, constant: -inset),
+                host.bottomAnchor.constraint(equalTo: close.bottomAnchor, constant: inset),
+            ])
+            capsuleHost = host
+        }
+
         private func pushToggleState() {
             toggleHost?.rootView = currentToggleState()
+            if capsuleHost?.rootView.isOnTerminal != isOnTerminal {
+                capsuleHost?.rootView.isOnTerminal = isOnTerminal
+            }
         }
 
         private func currentToggleState() -> TitlebarSidebarToggle {
@@ -983,6 +1086,37 @@ private struct TrafficLightInset: NSViewRepresentable {
                 action: toggleAction
             )
         }
+    }
+}
+
+/// What the traffic lights sit on when full screen reveals them. Solid,
+/// because it slides in over the sidebar toggle and the pane header. One step
+/// up from whatever is below: the sidebar, or the terminal, which can be dark
+/// in a light window.
+private struct FullScreenLightsCapsule: View {
+    static let inset: CGFloat = 10
+
+    var isOnTerminal: Bool
+    let toneDriver: SpaceToneDriver
+    @ObservedObject private var runtime = GhosttyRuntime.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(isOnTerminal: Bool, toneDriver: SpaceToneDriver) {
+        self.isOnTerminal = isOnTerminal
+        self.toneDriver = toneDriver
+    }
+
+    var body: some View {
+        let frost = SpaceTone.untintedFrost
+        let ink = PaneHeaderInk(scheme: runtime.terminalColorScheme).base
+        Capsule()
+            .fill(isOnTerminal ? runtime.themeBackground : (colorScheme == .dark ? frost.dark : frost.light).color)
+            .overlay(Capsule().fill(isOnTerminal ? AnyShapeStyle(ink.opacity(0.15)) : AnyShapeStyle(Tone.chip)))
+            .overlay(Capsule().strokeBorder(
+                isOnTerminal ? AnyShapeStyle(ink.opacity(0.1)) : AnyShapeStyle(Tone.ink(0.12)), lineWidth: 0.5
+            ))
+            .spaceTone(from: toneDriver)
+            .accessibilityHidden(true)
     }
 }
 
