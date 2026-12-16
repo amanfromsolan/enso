@@ -31,6 +31,7 @@
 		A10000172FD810C30001BF12 /* TerminalWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000082FD810C30001BF12 /* TerminalWorkspaceView.swift */; };
 		A10000302FD810C30001BF12 /* GhosttyRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000332FD810C30001BF12 /* GhosttyRuntime.swift */; };
 		4FF2EB9DD614417BA8711A93 /* GhosttyTopPadding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 487894CF94724094B41D7AD4 /* GhosttyTopPadding.swift */; };
+		A1DROP012FD810C30001BF12 /* TerminalDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DROP022FD810C30001BF12 /* TerminalDrop.swift */; };
 		A10000312FD810C30001BF12 /* GhosttySurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000342FD810C30001BF12 /* GhosttySurfaceView.swift */; };
 		A10000322FD810C30001BF12 /* GhosttySurfaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000352FD810C30001BF12 /* GhosttySurfaceManager.swift */; };
 		A10000362FD810C30001BF12 /* GhosttyKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000372FD810C30001BF12 /* GhosttyKit.xcframework */; };
@@ -115,6 +116,7 @@
 		A100000D2FD810C30001BF12 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000332FD810C30001BF12 /* GhosttyRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyRuntime.swift; sourceTree = "<group>"; };
 		487894CF94724094B41D7AD4 /* GhosttyTopPadding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTopPadding.swift; sourceTree = "<group>"; };
+		A1DROP022FD810C30001BF12 /* TerminalDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalDrop.swift; sourceTree = "<group>"; };
 		A10000342FD810C30001BF12 /* GhosttySurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySurfaceView.swift; sourceTree = "<group>"; };
 		A10000352FD810C30001BF12 /* GhosttySurfaceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySurfaceManager.swift; sourceTree = "<group>"; };
 		A10000372FD810C30001BF12 /* GhosttyKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = GhosttyKit.xcframework; sourceTree = "<group>"; };
@@ -343,6 +345,7 @@
 			children = (
 				A10000332FD810C30001BF12 /* GhosttyRuntime.swift */,
 				487894CF94724094B41D7AD4 /* GhosttyTopPadding.swift */,
+				A1DROP022FD810C30001BF12 /* TerminalDrop.swift */,
 				A10000342FD810C30001BF12 /* GhosttySurfaceView.swift */,
 				A10000352FD810C30001BF12 /* GhosttySurfaceManager.swift */,
 			);
@@ -533,6 +536,7 @@
 				A1FGRES012FD810C30001BF12 /* ForegroundProcessResolver.swift in Sources */,
 				A10000302FD810C30001BF12 /* GhosttyRuntime.swift in Sources */,
 				4FF2EB9DD614417BA8711A93 /* GhosttyTopPadding.swift in Sources */,
+				A1DROP012FD810C30001BF12 /* TerminalDrop.swift in Sources */,
 				A10000312FD810C30001BF12 /* GhosttySurfaceView.swift in Sources */,
 				A10000322FD810C30001BF12 /* GhosttySurfaceManager.swift in Sources */,
 				A10000132FD810C30001BF12 /* TerminalSessionStore.swift in Sources */,

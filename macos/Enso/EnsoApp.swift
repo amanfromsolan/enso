@@ -147,6 +147,11 @@ struct EnsoApp: App {
         let store = TerminalSessionStore()
         _sessionStore = StateObject(wrappedValue: store)
         AgentShimInstaller.installIfNeeded()
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
+            DispatchQueue.global(qos: .utility).async {
+                TerminalDrop().removeExpiredCopies()
+            }
+        }.fire()
         // Bootstrap resolves restorability on a background task (transcript
         // reads and rollout scans must not block the first render), and
         // until it lands the eager sweep sees no candidates — so when it

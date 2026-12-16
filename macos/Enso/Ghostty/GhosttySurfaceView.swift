@@ -659,18 +659,6 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         .URL,
     ]
 
-    /// Shell-sensitive characters escaped with a backslash so dropped paths
-    /// survive being typed into a live prompt (matches upstream Ghostty).
-    private static let shellEscapeCharacters = "\\ ()[]{}<>\"'`!#$&;|*?\t"
-
-    private static func shellEscape(_ str: String) -> String {
-        var result = str
-        for char in shellEscapeCharacters {
-            result = result.replacingOccurrences(of: String(char), with: "\\\(char)")
-        }
-        return result
-    }
-
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         guard let types = sender.draggingPasteboard.types,
               !Set(types).isDisjoint(with: Self.dropTypes)
@@ -679,26 +667,14 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let pasteboard = sender.draggingPasteboard
-
-        let content: String?
-        if let url = pasteboard.string(forType: .URL) {
-            // URLs first, escaped as-is.
-            content = Self.shellEscape(url)
-        } else if let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL],
-                  !urls.isEmpty {
-            // File URLs next: escaped individually, joined by spaces.
-            content = urls
-                .map { Self.shellEscape($0.path) }
-                .joined(separator: " ")
-        } else if let string = pasteboard.string(forType: .string) {
-            // Plain strings are not escaped; they may be a command to run.
-            content = string
-        } else {
-            content = nil
+        let content: String
+        do {
+            guard let text = try TerminalDrop().text(from: sender.draggingPasteboard) else { return false }
+            content = text
+        } catch {
+            NSLog("Enso: couldn't save dropped screenshot: %@", error.localizedDescription)
+            return false
         }
-
-        guard let content else { return false }
         DispatchQueue.main.async {
             self.insertText(content, replacementRange: NSRange(location: 0, length: 0))
         }
