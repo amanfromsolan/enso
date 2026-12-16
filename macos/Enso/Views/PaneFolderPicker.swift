@@ -22,12 +22,6 @@ extension SidebarSpace {
 }
 
 extension TerminalSessionStore {
-    /// The folder's own tabs as the sidebar shows them: a split counts once,
-    /// and a subfolder's tabs count there.
-    func tabCount(in folder: TerminalFolder) -> Int {
-        Set(folder.sessions.map { splitContainer(containing: $0.id)?.id ?? $0.id }).count
-    }
-
     /// Goes to the folder's most recently used tab, or starts one if it has
     /// none.
     func open(_ folder: TerminalFolder, inSpace spaceID: SidebarSpace.ID) {
@@ -106,19 +100,17 @@ struct PaneFolderPicker: View {
     private func items(current: TerminalFolder, in space: SidebarSpace) -> [PaneHeaderMenu.Item] {
         space.folderMenuRows.map { row in
             let folder = row.folder
-            let count = store.tabCount(in: folder)
             return PaneHeaderMenu.Item(
                 title: folder.title,
                 image: Self.menuImage(folder.id == current.id ? "FolderOpen16" : "FolderClosed16"),
                 isChecked: folder.id == current.id,
-                indentation: row.depth,
-                badge: count > 0 ? NSMenuItemBadge(count: count) : NSMenuItemBadge(string: "New Terminal")
+                indentation: row.depth
             ) {
                 store.open(folder, inSpace: space.id)
             }
         } + [
             .separator,
-            PaneHeaderMenu.Item(title: "New Terminal in \(current.title)", symbol: "plus") {
+            PaneHeaderMenu.Item(title: "New Terminal", symbol: "plus") {
                 store.createSession(inFolder: current.id)
             },
         ]

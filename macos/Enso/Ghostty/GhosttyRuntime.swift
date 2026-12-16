@@ -261,6 +261,15 @@ final class GhosttyRuntime: ObservableObject {
         // Respect the user's Ghostty config (fonts, theme) when present.
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
+        if let override = GhosttyTopPadding.override() {
+            // libghostty only takes config from files.
+            let file = FileManager.default.temporaryDirectory
+                .appendingPathComponent("enso-\(UUID().uuidString).ghostty")
+            if (try? override.write(to: file, atomically: true, encoding: .utf8)) != nil {
+                ghostty_config_load_file(config, file.path)
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
         ghostty_config_finalize(config)
         return config
     }

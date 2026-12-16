@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Enso
 
-/// The pane header's folder menu: what it lists, what it counts, and where
-/// picking a folder lands.
+/// The pane header's folder menu: what it lists, and where picking a folder
+/// lands.
 @MainActor
 struct PaneFolderPickerTests {
     private func tab(_ title: String) -> TerminalSession {
@@ -20,19 +20,6 @@ struct PaneFolderPickerTests {
 
         #expect(space.folderMenuRows.map(\.folder.title) == ["Parent", "Nested"])
         #expect(space.folderMenuRows.map(\.depth) == [0, 1])
-    }
-
-    @Test func splitCountsAsOneTab() throws {
-        let folder = TerminalFolder(title: "Work", sessions: [tab("a"), tab("b")])
-        let store = TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", pinnedItems: [.folder(folder)], lastSelection: folder.sessions[0].id)],
-            persistToDisk: false
-        )
-        store.splitSelection(direction: .horizontal)
-
-        let work = try #require(store.activeSpace.pinnedFolders.first)
-        #expect(work.sessions.count == 3)
-        #expect(store.tabCount(in: work) == 2)
     }
 
     @Test func openingAFolderReturnsToItsLastUsedTab() throws {

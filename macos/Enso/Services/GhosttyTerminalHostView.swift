@@ -233,7 +233,8 @@ final class SplitLayoutHostView: NSView {
             if let surface = surfaces[id] {
                 if surface.superview !== card.content {
                     surface.autoresizingMask = []
-                    card.content.addSubview(surface)
+                    // Under the header, whose band it starts up into.
+                    card.content.addSubview(surface, positioned: .below, relativeTo: nil)
                     newlyAttached = true
                 }
                 // A woken pane drops its moon.
@@ -264,7 +265,7 @@ final class SplitLayoutHostView: NSView {
                     overlay.sizingOptions = []
                     overlay.safeAreaRegions = []
                     sleepOverlays[id] = overlay
-                    card.content.addSubview(overlay)
+                    card.content.addSubview(overlay, positioned: .below, relativeTo: nil)
                 }
             }
 
@@ -409,6 +410,12 @@ final class SplitLayoutHostView: NSView {
     /// traffic lights' line: 6 + 40 / 2.
     static let paneHeaderHeight: CGFloat = 40
 
+    /// How far the terminal starts up into the band. The band's height is
+    /// set by the traffic lights' line, which leaves 10pt empty under its
+    /// icons; the first row takes a little of that back. The header stays on top
+    /// and keeps its clicks.
+    static let paneHeaderOverlap: CGFloat = 2
+
     /// Below this pane height the header collapses entirely and the
     /// surface takes every point: the band plus ~3 lines of terminal is
     /// the least that still reads as a terminal with a title — a pane must
@@ -495,9 +502,10 @@ final class SplitLayoutHostView: NSView {
             )
             // The moon view of a sleeping pane claims the exact region its
             // terminal would.
+            let bodyTop = max(headerHeight - Self.paneHeaderOverlap, 0)
             let bodyRect = CGRect(
-                x: 0, y: headerHeight,
-                width: paneRect.width, height: max(paneRect.height - headerHeight, 0)
+                x: 0, y: bodyTop,
+                width: paneRect.width, height: max(paneRect.height - bodyTop, 0)
             )
             surfaces[id]?.frame = bodyRect
             sleepOverlays[id]?.frame = bodyRect
@@ -1019,8 +1027,8 @@ final class PaneCardView: NSView {
 // MARK: - Pane header
 
 /// The header INSIDE each pane: the tab's folder, its badge and title, the
-/// working directory, and the pane controls, on one row. It sheds parts as
-/// the pane narrows, in the order they matter least: the path, the folder's
+/// working directory's name, and the pane controls, on one row. It sheds parts
+/// as the pane narrows, in the order they matter least: the directory, the folder's
 /// name, the controls (into one menu), then the folder itself.
 ///
 /// The folder and the title cluster own their clicks. The rest is window
@@ -1123,24 +1131,21 @@ struct PaneHeaderView: View {
     }
 
     private func titleCluster(room: CGFloat) -> some View {
-        let showsPath = room >= 400
+        let showsDirectory = room >= 400
 
         return HStack(spacing: 0) {
-            // Half the row at most, so a long title leaves the path
+            // Half the row at most, so a long title leaves the directory
             // readable.
-            HugWidth(max: showsPath ? room * 0.5 : room) {
+            HugWidth(max: showsDirectory ? room * 0.5 : room) {
                 title
             }
             .layoutPriority(1)
 
-            if showsPath {
-                Text((session.workingDirectory as NSString).abbreviatingWithTildeInPath)
+            if showsDirectory {
+                Text(directoryName)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(ink.secondary)
                     .lineLimit(1)
-                    // The end of a path is the part that tells
-                    // folders apart.
-                    .truncationMode(.head)
                     .padding(.leading, 12)
                     .help(session.workingDirectory)
             }
@@ -1159,6 +1164,12 @@ struct PaneHeaderView: View {
             default: break
             }
         })
+    }
+
+    /// The working directory's own name, "~" for home. The full path is in
+    /// its tooltip.
+    private var directoryName: String {
+        ((session.workingDirectory as NSString).abbreviatingWithTildeInPath as NSString).lastPathComponent
     }
 
     /// What the controls, and the gap before them, take from the row.
@@ -1462,7 +1473,6 @@ final class PaneHeaderMenu: NSObject, ObservableObject, NSMenuDelegate {
         var modifiers: NSEvent.ModifierFlags = []
         var isChecked = false
         var indentation = 0
-        var badge: NSMenuItemBadge?
         var isSeparator = false
         let action: () -> Void
 
@@ -1489,7 +1499,6 @@ final class PaneHeaderMenu: NSObject, ObservableObject, NSMenuDelegate {
                 ?? item.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             entry.state = item.isChecked ? .on : .off
             entry.indentationLevel = item.indentation
-            entry.badge = item.badge
             menu.addItem(entry)
         }
         // Dropped from the mark's lower edge; the hosting view's flippedness
@@ -1797,7 +1806,7 @@ private struct PaneControlTooltipView: View {
 
 /// The header's inline-rename field: an invisible twin of the draft keeps the
 /// field exactly as wide as the typed text — a fixed-width field would shove
-/// the path sideways the moment editing starts — and the trailing space gives
+/// the directory sideways the moment editing starts — and the trailing space gives
 /// the caret room.
 private struct PaneRenameField: View {
     let font: Font
