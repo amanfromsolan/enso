@@ -1,18 +1,17 @@
 import SwiftUI
 
 /// A recognized foreground process in a tab, detected from shell-integration
-/// title events plus the pty's resolved foreground process. Agents get their
-/// brand artwork, known tools a neutral-ink SF Symbol; an unrecognized live
-/// process shows the running-blue dot, and idle shells the plain grey one.
+/// title events plus the pty's resolved foreground process. Each has its own
+/// badge artwork; see ProcessBadge.
 /// Codable so a sleeping tab's "what was running" survives in state.json.
 enum TabProcess: String, Hashable, Codable {
-    // Agents with bundled brand icons.
+    // Agents.
     case claude
     case codex
     case gemini
     case ollama
     case opencode
-    // Tool families with symbol glyphs.
+    // Tool families.
     case editor
     case remote
     case git
@@ -25,34 +24,24 @@ enum TabProcess: String, Hashable, Codable {
     // the resolver saw a live non-shell process that missed the table.
     case unknown
 
-    enum Badge: Equatable {
-        /// Adaptive agent artwork. Carries the asset-catalog base name;
-        /// views pick the concrete imageset — "<base>16" full-color with
-        /// light/dark appearance variants, "<base>48" for the larger
-        /// header rendition.
-        case agent(String)
-        /// SF Symbol, rendered in neutral ink by the row.
-        case symbol(String)
-        /// The plain dot, in its running-process (blue) treatment.
-        case dot
-    }
-
-    var badge: Badge {
+    /// The badge artwork's name in the asset catalog.
+    var badge: String {
         switch self {
-        case .claude: .agent("AgentClaude")
-        case .codex: .agent("AgentCodex")
-        case .gemini: .agent("AgentGemini")
-        case .ollama: .agent("AgentOllama")
-        case .opencode: .agent("AgentOpenCode")
-        case .editor: .symbol("square.and.pencil")
-        case .remote: .symbol("network")
-        case .git: .symbol("arrow.triangle.branch")
-        case .runtime: .symbol("chevron.left.forwardslash.chevron.right")
-        case .container: .symbol("shippingbox")
-        case .monitor: .symbol("speedometer")
-        case .build: .symbol("hammer")
-        case .reader: .symbol("doc.text")
-        case .unknown: .dot
+        case .claude: "BadgeClaude"
+        case .codex: "BadgeCodex"
+        case .gemini: "BadgeGemini"
+        case .ollama: "BadgeOllama"
+        case .opencode: "BadgeOpenCode"
+        case .editor: "BadgeEdit"
+        case .remote: "BadgeGlobe"
+        case .git: "BadgeBranch"
+        case .runtime: "BadgeCode"
+        case .container: "BadgeBox"
+        case .monitor: "BadgeGauge"
+        case .build: "BadgeHammer"
+        case .reader: "BadgeDocument"
+        // A heavier terminal than the idle one: something is running.
+        case .unknown: "BadgeBoldTerminal"
         }
     }
 
@@ -111,7 +100,7 @@ enum TabProcess: String, Hashable, Codable {
     /// While something is running, the first table hit among the best-first
     /// candidates wins; a non-empty miss is authoritative — the foreground
     /// really is some process we have no artwork for, so it shows the
-    /// `.unknown` running dot rather than keeping a stale table badge (the
+    /// `.unknown` terminal badge rather than keeping a stale table badge (the
     /// stickiness foreign titles get does not apply here). An empty
     /// candidate list carries no name evidence and keeps the current
     /// detection, as does `.unresolved`.

@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Testing
 @testable import Enso
@@ -17,11 +18,31 @@ struct TabProcessTests {
         #expect(TabProcess.detect(after: nil, title: "opencode") == .opencode)
     }
 
-    /// Every agent renders through the adaptive-artwork badge so the
-    /// sidebar and header can pick the size/tint variant themselves.
-    @Test func agentsCarryTheirAssetBaseName() {
-        #expect(TabProcess.claude.badge == .agent("AgentClaude"))
-        #expect(TabProcess.opencode.badge == .agent("AgentOpenCode"))
+    /// A missing image set draws nothing and says nothing at build time.
+    @Test func everyBadgeHasArtwork() {
+        let processes: [TabProcess] = [
+            .claude, .codex, .gemini, .ollama, .opencode, .editor, .remote,
+            .git, .runtime, .container, .monitor, .build, .reader, .unknown,
+        ]
+        let names = processes.map(\.badge) + ["BadgeTerminal", "BadgeSleep"]
+        #expect(Set(names).count == 16)
+        for name in names {
+            #expect(NSImage(named: name)?.size == ProcessBadge.size)
+        }
+    }
+
+    /// The 14 Dec kit's Adaptive sidebar and neutral terminal gradients.
+    @Test func badgeTileMatchesTheDesign() {
+        func stops(_ colour: SpaceColour, dark: Bool) -> [[Int]] {
+            let palette = SpaceTone.palette(for: colour, dark: dark)
+            return BadgeTileStyle.stops(accent: palette.terminalTint, presence: palette.presence, dark: dark)
+                .map { [$0.r, $0.g, $0.b].map { Int($0.rounded()) } }
+        }
+        let purple = SpaceColour(hue: .purple, strength: 3)
+        #expect(stops(purple, dark: false) == [[0xF2, 0xF0, 0xF3], [0xE7, 0xE3, 0xEC], [0xD6, 0xD5, 0xDD]])
+        #expect(stops(purple, dark: true) == [[0x37, 0x33, 0x3B], [0x2A, 0x25, 0x2E], [0x1D, 0x1B, 0x1F]])
+        #expect(stops(.none, dark: false) == [[0xF1, 0xF1, 0xF2], [0xE6, 0xE7, 0xE9], [0xD5, 0xD7, 0xDB]])
+        #expect(stops(.none, dark: true) == [[0x36, 0x36, 0x37], [0x29, 0x29, 0x2A], [0x1D, 0x1D, 0x1D]])
     }
 
     @Test func commandPathsResolveToTheirBasename() {
@@ -149,17 +170,17 @@ struct TabProcessForegroundDetectionTests {
         // Changed behavior: foreground data is authoritative, unlike
         // foreign titles. If the live non-shell foreground misses the
         // table, the old table badge is stale by definition — show the
-        // running dot instead of keeping it. (A running claude is safe:
+        // bold terminal instead of keeping it. (A running claude is safe:
         // its argv[0] stays "claude" and wins before the "2.1.209" proc
         // title is ever consulted.)
         #expect(TabProcess.detect(after: .claude, foreground: .running(["2.1.209"])) == .unknown)
     }
 
-    @Test func unknownForegroundFromCleanSlateShowsRunningDot() {
-        // A live non-shell process with no artwork still deserves the
-        // running-blue dot instead of reading as idle.
+    @Test func unknownForegroundFromCleanSlateShowsItsOwnBadge() {
+        // A live non-shell process we don't recognize still shouldn't read
+        // as idle.
         #expect(TabProcess.detect(after: nil, foreground: .running(["mytool"])) == .unknown)
-        #expect(TabProcess.unknown.badge == .dot)
+        #expect(TabProcess.unknown.badge != "BadgeTerminal")
     }
 
     @Test func unresolvedKeepsCurrent() {

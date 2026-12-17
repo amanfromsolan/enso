@@ -1183,13 +1183,8 @@ struct PaneHeaderView: View {
 
     private var title: some View {
         HStack(spacing: 8) {
-            PaneHeaderBadge(
-                process: session.runningProcess,
-                sleeping: session.isSleeping,
-                ink: ink.base
-            )
-            .grayscale(focused ? 0 : 1)
-            .frame(width: 20, height: 20)
+            ProcessBadge(process: session.runningProcess, isSleeping: session.isSleeping)
+                .grayscale(focused ? 0 : 1)
 
             if isRenaming {
                 PaneRenameField(
@@ -1979,50 +1974,5 @@ private struct PaneSearchButtonStyle: ButtonStyle {
             )
             .contentShape(Circle())
             .onHover { hovered = $0 }
-    }
-}
-
-/// The header's icon slot: the detected process, the moon for a sleeping tab,
-/// or the idle terminal. Sized by its caller. Agents keep their full-colour
-/// mark; everything else draws in the header's ink.
-private struct PaneHeaderBadge: View {
-    let process: TabProcess?
-    let sleeping: Bool
-    let ink: Color
-
-    var body: some View {
-        if sleeping {
-            // The moon takes the badge slot, matching the sidebar row.
-            Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.6))
-        } else if let process {
-            switch process.badge {
-            case .agent(let base):
-                // Asset variants key off the terminal background, not the
-                // system appearance; the header's environment scheme
-                // makes the catalog resolve the matching one.
-                Image("\(base)48")
-                    .resizable()
-                    .renderingMode(.original)
-                    .aspectRatio(contentMode: .fit)
-            case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.6))
-            case .dot:
-                Image("TerminalIdleHeader")
-                    .resizable()
-                    .renderingMode(.template)
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundStyle(Color.blue.opacity(0.8))
-            }
-        } else {
-            Image("TerminalIdleHeader")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(ink.opacity(0.5))
-        }
     }
 }

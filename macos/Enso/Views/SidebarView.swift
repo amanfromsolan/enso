@@ -923,6 +923,7 @@ private struct SpacePage: View {
     /// all publish, and each re-render re-asks dormantAgent(forTab:) below.
     @ObservedObject private var agentSessions = AgentSessionStore.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let space: SidebarSpace
     let onEditSpace: (SidebarSpace) -> Void
 
@@ -1434,13 +1435,9 @@ private struct SpacePage: View {
 
     // In-flight drag image: a ghost of the row, translucent enough that the
     // insertion line and folder highlights stay readable underneath it.
-    private func dragPreviewPill(icon: String, title: String) -> some View {
+    private func dragPreviewPill(title: String, @ViewBuilder icon: () -> some View) -> some View {
         HStack(spacing: 8) {
-            Image(icon)
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Theme.ink.opacity(0.6))
+            icon()
                 .frame(width: 16, height: 16)
             Text(title)
                 .font(PaletteFont.primary(.regular))
@@ -1459,10 +1456,9 @@ private struct SpacePage: View {
 
     private func sessionDragPreview(_ session: TerminalSession) -> some View {
         let targets = contextTargets(for: session)
-        return dragPreviewPill(
-            icon: "TerminalIdle16",
-            title: targets.count > 1 ? "\(targets.count) tabs" : session.title
-        )
+        return dragPreviewPill(title: targets.count > 1 ? "\(targets.count) tabs" : session.title) {
+            ProcessBadge(process: session.runningProcess, isSleeping: session.isSleeping)
+        }
     }
 
     private func folderSection(_ folder: TerminalFolder, depth: Int) -> some View {
@@ -1482,13 +1478,8 @@ private struct SpacePage: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(isExpanded ? "FolderOpen16" : "FolderClosed16")
-                    .resizable()
-                    .renderingMode(.template)
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundStyle(Tone.glyph(0.6))
-                    .frame(width: 16, height: 16)
-                    .frame(width: 16)
+                SidebarFolderIcon(progress: isExpanded ? 1 : 0)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: isExpanded)
 
                 if isRenaming {
                     TextField("", text: $draftFolderTitle)
@@ -1605,7 +1596,13 @@ private struct SpacePage: View {
                 beginDragTracking(payload)
                 return NSItemProvider(object: payload.stringValue as NSString)
             } preview: {
-                dragPreviewPill(icon: "FolderClosed16", title: folder.title)
+                dragPreviewPill(title: folder.title) {
+                    Image("FolderClosed16")
+                        .resizable()
+                        .renderingMode(.template)
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(Theme.ink.opacity(0.6))
+                }
             }
             .background(rowFrameReporter(folder.id))
             // The same uniform row gap as sessionRow.
@@ -1691,7 +1688,8 @@ private struct SpacePage: View {
             // centered on the whole row.
             HStack(spacing: 8) {
                 // Uniform slot: detected-process badge when something known
-                // is running, spinner while naming, accent dot otherwise.
+                // is running, spinner while naming, idle terminal otherwise.
+                // Center the badge in the 16 pt slot so titles keep their place.
                 // The badge outranks the spinner: auto-naming fires on a
                 // tab's first real command, and hiding the fresh badge
                 // behind the spinner read as the icon skipping that command.
@@ -1701,11 +1699,9 @@ private struct SpacePage: View {
                         // detection died with the shell, and the dormant badge
                         // machinery is paused while the tab sleeps, so nothing
                         // below can claim it.
-                        Image(systemName: "moon.zzz.fill")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.7 : 0.4))
+                        ProcessBadge(process: nil, isSleeping: true)
                     } else if let process = session.runningProcess {
-                        ProcessBadgeView(process: process, isSelected: isSelected)
+                        ProcessBadge(process: process)
                     } else if agentSessions.dormantAgent(forTab: session.id) != nil,
                               GhosttySurfaceManager.shared.existingView(for: session.id) == nil {
                         // An agent session lives here but isn't running yet
@@ -1721,22 +1717,12 @@ private struct SpacePage: View {
                         // A tab that already has a surface is live, whatever
                         // the restore bookkeeping still says — a moon over a
                         // running shell would be a plain lie.
-                        Image(systemName: "moon.zzz.fill")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.7 : 0.4))
+                        ProcessBadge(process: nil, isSleeping: true)
                     } else if namer.namingSessions.contains(session.id) {
                         AutoNamingIndicator()
                             .frame(width: 8, height: 8)
                     } else {
-                        // Idle terminal glyph in the folder grey — a
-                        // template, so Theme.ink adapts it to the light/
-                        // dark sidebar. Unselected rows stay whisper-quiet.
-                        Image("TerminalIdle16")
-                            .resizable()
-                            .renderingMode(.template)
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.85 : 0.4))
-                            .frame(width: 16, height: 16)
+                        ProcessBadge(process: nil)
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -2280,6 +2266,67 @@ private struct SpacePage: View {
     }
 }
 
+/// Morph the two Duotone drawings on their 16 pt grid. One progress value
+/// lets a second click reverse the flap wherever it is in its swing.
+private struct SidebarFolderIcon: View, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let t = progress
+        func point(_ x: CGFloat, _ y: CGFloat, _ openX: CGFloat, _ openY: CGFloat) -> CGPoint {
+            CGPoint(x: x + (openX - x) * t, y: y + (openY - y) * t)
+        }
+
+        let back = Path { path in
+            path.move(to: point(1.5, 6.35, 1.75, 12.7))
+            path.addQuadCurve(to: point(1.5, 6.35, 1.25, 11.25), control: point(1.5, 6.35, 1.25, 12.3))
+            path.addLine(to: point(1.5, 4.25, 1.25, 4))
+            path.addQuadCurve(to: point(3.25, 2.5, 3, 2.3), control: point(1.5, 2.5, 1.25, 2.3))
+            path.addLine(to: point(5.7, 2.5, 5.5, 2.3))
+            path.addQuadCurve(to: point(6.85, 3, 6.7, 2.8), control: point(6.35, 2.5, 6.25, 2.3))
+            path.addLine(to: point(7.7, 3.9, 7.55, 3.7))
+            path.addQuadCurve(to: point(8.65, 4.25, 8.55, 4.1), control: point(8.05, 4.25, 8, 4.1))
+            path.addLine(to: point(12.75, 4.25, 11.5, 4.1))
+            path.addQuadCurve(to: point(14.5, 6, 13.1, 5.7), control: point(14.5, 4.25, 13.1, 4.1))
+            path.addLine(to: point(14.5, 6.35, 13.1, 5.7))
+        }
+
+        // The lip dips in mid-swing while the bottom edge stays hinged.
+        let lip = 6.35 + 0.45 * t + 5 * t * (1 - t)
+        let flap = Path { path in
+            path.move(to: point(1.5, 11.75, 2.1, 11.9))
+            path.addLine(to: CGPoint(x: 1.5 + 2.15 * t, y: lip + t))
+            path.addQuadCurve(to: CGPoint(x: 1.5 + 3.65 * t, y: lip), control: CGPoint(x: 1.5 + 2.5 * t, y: lip))
+            path.addLine(to: CGPoint(x: 14.5 - 0.5 * t, y: lip))
+            path.addQuadCurve(to: CGPoint(x: 14.5 + 0.45 * t, y: lip + 1.35 * t),
+                              control: CGPoint(x: 14.5 + 0.85 * t, y: lip))
+            path.addLine(to: point(14.5, 11.75, 13.6, 12.1))
+            path.addQuadCurve(to: point(12.75, 13.5, 11.75, 13.5), control: point(14.5, 13.5, 13.15, 13.5))
+            path.addLine(to: point(3.25, 13.5, 3.15, 13.5))
+            path.addQuadCurve(to: point(1.5, 11.75, 2.1, 11.9), control: point(1.5, 13.5, 1.55, 13.5))
+            path.closeSubpath()
+        }
+
+        return Rectangle()
+            .fill(Tone.glyph(0.6))
+            .frame(width: 16, height: 16)
+            .mask {
+                ZStack {
+                    back.fill().opacity(0.18 * (1 - t))
+                    back.stroke(style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                    flap.fill().opacity(0.18 + 0.82 * t)
+                    flap.stroke(style: StrokeStyle(lineWidth: 1.25 - 0.45 * t, lineJoin: .round))
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 /// A row's drag source, absent from the Active list where nothing reorders.
 private struct OptionalRowDrag<Preview: View>: ViewModifier {
     let isEnabled: Bool
@@ -2351,46 +2398,6 @@ extension HoverIconButton where Label == AnyView {
                 Image(systemName: systemName)
                     .font(.system(size: 12, weight: .semibold))
             )
-        }
-    }
-}
-
-/// Detected-process icon in the tab row's leading slot: adaptive artwork
-/// for agents (full color, dimmed when inactive), SF Symbol in neutral
-/// ink for known tools, the running-blue dot for anything else alive.
-private struct ProcessBadgeView: View {
-    let process: TabProcess
-    let isSelected: Bool
-
-    var body: some View {
-        switch process.badge {
-        case .agent(let base):
-            // 16 pt matches the artwork's 16 px pixel grid (and the row's
-            // badge slot) so pixel edges land on whole pixels. Full-color
-            // mark on every tab — its light/dark appearance variants track
-            // the app theme via the asset catalog.
-            Image("\(base)16")
-                .resizable()
-                .renderingMode(.original)
-                .aspectRatio(contentMode: .fit)
-                .opacity(isSelected ? 1 : 0.8)
-                .frame(width: 16, height: 16)
-        case .symbol(let name):
-            // Neutral ink like the folder glyphs — tool badges are status,
-            // not identity, so they don't take the tab accent (issue #43).
-            Image(systemName: name)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Tone.glyph(isSelected ? 0.8 : 0.55))
-        case .dot:
-            // A live process without artwork: the idle terminal glyph
-            // turns blue so "something is running here" reads at a glance;
-            // unselected rows keep it as quiet as the idle grey.
-            Image("TerminalIdle16")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Color.blue.opacity(isSelected ? 0.95 : 0.45))
-                .frame(width: 16, height: 16)
         }
     }
 }

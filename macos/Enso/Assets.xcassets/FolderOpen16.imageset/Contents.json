@@ -1,13 +1,16 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "folder-open-16.svg",
-      "idiom" : "universal"
+      "filename": "folder-open-16.svg",
+      "idiom": "universal"
     }
   ],
-  "info" : { "author" : "xcode", "version" : 1 },
-  "properties" : {
-    "preserves-vector-representation" : true,
-    "template-rendering-intent" : "template"
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true,
+    "template-rendering-intent": "template"
   }
 }

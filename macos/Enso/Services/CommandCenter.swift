@@ -1080,7 +1080,7 @@ struct PaletteRowView: View {
                             .renderingMode(.template)
                             .aspectRatio(contentMode: .fit)
                             .foregroundStyle(Theme.text(isHighlighted ? 0.45 : 0.34))
-                            .frame(width: 12, height: 12)
+                            .frame(width: 16, height: 16)
                     }
                 }
             }
@@ -1101,20 +1101,11 @@ struct PaletteRowView: View {
     private var iconView: some View {
         switch icon {
         case .process(let process):
-            RowProcessBadge(process: process, isHighlighted: isHighlighted)
+            ProcessBadge(process: process)
         case .idleTerminal:
-            Image("TerminalIdle16")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Theme.ink.opacity(isHighlighted ? 0.9 : 0.4))
-                .frame(width: 16, height: 16)
+            ProcessBadge(process: nil)
         case .sleeping:
-            // The sidebar's moon at chrome-row scale, same quiet ink as the
-            // idle glyph it stands in for.
-            Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.ink.opacity(isHighlighted ? 0.8 : 0.4))
+            ProcessBadge(process: nil, isSleeping: true)
         case .symbol(let name):
             Image(systemName: name)
                 .font(.system(size: 12, weight: .medium))
