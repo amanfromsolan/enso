@@ -76,6 +76,7 @@ final class CommandCenter: ObservableObject {
 
     func open() {
         guard store != nil, !isOpen else { return }
+        AddFolderCenter.shared.close(restoringFocus: false)
         mode = .search
         submenuItems = nil
         query = ""
@@ -420,7 +421,7 @@ final class CommandCenter: ObservableObject {
             // folder so the destination reads without thinking.
             items.append(PaletteItem(
                 id: "cmd-new-tab-folder",
-                icon: .symbol("folder.badge.plus"),
+                icon: .line("LineFolderTab16"),
                 title: "New Tab in \(folder.title)",
                 context: nil,
                 verb: "Open",
@@ -433,7 +434,7 @@ final class CommandCenter: ObservableObject {
         // entry it's the deliberate top-level escape hatch.
         items.append(PaletteItem(
             id: "cmd-new-tab",
-            icon: .symbol("plus.square"),
+            icon: .line("TerminalPlus16"),
             title: "New Tab",
             context: folder == nil ? nil : "Top Level",
             verb: "Open",
@@ -446,7 +447,7 @@ final class CommandCenter: ObservableObject {
             let cwd = current.workingDirectory
             items.append(PaletteItem(
                 id: "cmd-new-tab-cwd",
-                icon: .symbol("folder.badge.plus"),
+                icon: .line("LineFolderTab16"),
                 title: "New Tab in Current Folder",
                 context: Self.folderName(for: cwd),
                 verb: "Open",
@@ -500,7 +501,7 @@ final class CommandCenter: ObservableObject {
     private func autoRenameTabItem(in store: TerminalSessionStore) -> PaletteItem {
         PaletteItem(
             id: "cmd-auto-rename-tab",
-            icon: .symbol("pencil"),
+            icon: .line("LineAutoRename16"),
             title: "Auto Rename Tab",
             context: nil,
             verb: "Run"
@@ -513,7 +514,7 @@ final class CommandCenter: ObservableObject {
     private func settingsItem() -> PaletteItem {
         PaletteItem(
             id: "cmd-settings",
-            icon: .symbol("gearshape"),
+            icon: .line("LineSettings16"),
             title: "Settings",
             context: nil,
             verb: "Run"
@@ -535,17 +536,19 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-new-folder",
-            icon: .symbol("folder.badge.plus"),
+            icon: .line("FolderPlus16"),
             title: "New Folder",
             context: nil,
             verb: "Run"
         ) { [weak store] in
-            store?.createFolder()
+            // Its name is typed in the sidebar next: after close() has given
+            // the terminal the keyboard back, not before.
+            AddFolderCenter.afterFocusSettles { store?.createFolder() }
         })
 
         commands.append(PaletteItem(
             id: "cmd-new-space",
-            icon: .symbol("rectangle.stack.badge.plus"),
+            icon: .line("LineNewSpace16"),
             title: "New Space",
             context: nil,
             verb: "Run"
@@ -555,7 +558,7 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-check-updates",
-            icon: .symbol("arrow.down.circle"),
+            icon: .line("LineUpdates16"),
             title: "Check for Updates",
             context: nil,
             verb: "Run"
@@ -571,7 +574,7 @@ final class CommandCenter: ObservableObject {
         if UpdateController.shared.currentVersionNotes != nil {
             commands.append(PaletteItem(
                 id: "cmd-whats-new",
-                icon: .symbol("sparkles"),
+                icon: .line("LineNews16"),
                 title: "What's New",
                 context: "Version \(UpdateController.shared.currentVersion)",
                 verb: "Open",
@@ -583,7 +586,7 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-toggle-appearance",
-            icon: .symbol("circle.lefthalf.filled"),
+            icon: .line("LineTheme16"),
             title: "Toggle Light/Dark Mode",
             context: nil,
             verb: "Run"
@@ -593,7 +596,7 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-change-appearance",
-            icon: .symbol("paintbrush"),
+            icon: .line("LineAppearance16"),
             title: "Change Appearance",
             context: nil,
             verb: "Open",
@@ -602,10 +605,10 @@ final class CommandCenter: ObservableObject {
             self?.openAppearanceMenu()
         })
 
-        if let selection = store.selection {
+        if store.selection != nil {
             commands.append(PaletteItem(
                 id: "cmd-rename-tab",
-                icon: .symbol("pencil"),
+                icon: .line("LineRename16"),
                 title: "Rename Tab",
                 context: nil,
                 verb: "Rename",
@@ -618,7 +621,7 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-split-right",
-                icon: .symbol("rectangle.split.2x1"),
+                icon: .line("LineSplitRight16"),
                 title: "Split Right",
                 context: "⌘D",
                 verb: "Split",
@@ -629,7 +632,7 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-split-down",
-                icon: .symbol("rectangle.split.1x2"),
+                icon: .line("LineSplitDown16"),
                 title: "Split Down",
                 context: "⇧⌘D",
                 verb: "Split",
@@ -640,29 +643,13 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-duplicate-tab",
-                icon: .symbol("plus.square.on.square"),
+                icon: .line("LineDuplicate16"),
                 title: "Duplicate Tab",
                 context: nil,
                 verb: "Open"
             ) { [weak store] in
                 guard let store, let session = store.selectedSession else { return }
                 store.createSession(workingDirectory: session.workingDirectory)
-            })
-
-            let pinned = store.isPinned(selection)
-            commands.append(PaletteItem(
-                id: "cmd-toggle-pin",
-                icon: .symbol(pinned ? "pin.slash" : "pin"),
-                title: pinned ? "Unpin Tab" : "Pin Tab",
-                context: nil,
-                verb: "Run"
-            ) { [weak store] in
-                guard let store, let selection = store.selection else { return }
-                if store.isPinned(selection) {
-                    store.unpin([selection], inSpace: store.activeSpaceID)
-                } else {
-                    store.pin([selection], inSpace: store.activeSpaceID)
-                }
             })
 
             // The two-step exit, mirrored: for a pinned awake tab this
@@ -674,7 +661,7 @@ final class CommandCenter: ObservableObject {
             let sleepsOnClose = store.selectedTabSleepsInsteadOfClosing
             commands.append(PaletteItem(
                 id: "cmd-close-tab",
-                icon: .symbol(sleepsOnClose ? "moon.zzz" : "xmark"),
+                icon: .line(sleepsOnClose ? "LineSleep16" : "LineClose16"),
                 title: sleepsOnClose ? "Put Tab to Sleep" : "Close Tab",
                 context: sleepsOnClose ? nil : "⌘W",
                 verb: "Run",
@@ -694,7 +681,7 @@ final class CommandCenter: ObservableObject {
             if store.selectedSession?.isSleeping == true {
                 commands.append(PaletteItem(
                     id: "cmd-wake-tab",
-                    icon: .symbol("sun.max"),
+                    icon: .line("LineWake16"),
                     title: "Wake Tab",
                     context: nil,
                     verb: "Run",
@@ -707,7 +694,7 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-close-other-tabs",
-                icon: .symbol("xmark.circle"),
+                icon: .line("LineCloseOtherTabs16"),
                 title: "Close Other Tabs",
                 context: nil,
                 verb: "Run"
@@ -721,7 +708,7 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-copy-cwd",
-                icon: .symbol("doc.on.clipboard"),
+                icon: .line("LineCopy16"),
                 title: "Copy Working Directory",
                 context: nil,
                 verb: "Copy"
@@ -733,7 +720,7 @@ final class CommandCenter: ObservableObject {
 
             commands.append(PaletteItem(
                 id: "cmd-open-in-finder",
-                icon: .symbol("folder"),
+                icon: .line("LineFinder16"),
                 title: "Open in Finder",
                 context: nil,
                 verb: "Open"
@@ -751,7 +738,7 @@ final class CommandCenter: ObservableObject {
                     verb: "Run"
                 ) { [weak store] in
                     guard let store, let selection = store.selection else { return }
-                    store.unpin([selection], inSpace: space.id)
+                    store.moveToEnd([selection], ofSpace: space.id)
                     store.reveal(selection)
                 })
             }
@@ -759,7 +746,7 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-rename-space",
-            icon: .symbol("pencil.and.outline"),
+            icon: .line("LineRename16"),
             title: "Rename Space",
             context: nil,
             verb: "Rename",
@@ -770,7 +757,7 @@ final class CommandCenter: ObservableObject {
 
         commands.append(PaletteItem(
             id: "cmd-toggle-sidebar",
-            icon: .symbol("sidebar.left"),
+            icon: .line("SidebarLine16"),
             title: store.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar",
             context: nil,
             verb: "Run"
@@ -809,16 +796,6 @@ final class CommandCenter: ObservableObject {
                 searchAliases: ["Performance", "Benchmark"]
             ) {
                 SpaceSwitchTest.shared.startFromPalette(.burst)
-            })
-            commands.append(PaletteItem(
-                id: "cmd-swipe-tuner",
-                icon: .symbol("slider.horizontal.3"),
-                title: "Swipe Tuner",
-                context: nil,
-                verb: "Run",
-                searchAliases: ["Speed", "Fade", "Blur"]
-            ) {
-                SwipeTuner.shared.togglePanel()
             })
         }
         #endif
@@ -862,6 +839,8 @@ struct PaletteItem: Identifiable {
     enum Icon {
         case space(SidebarSpace.Icon)
         case symbol(String)
+        /// One of the sidebar's 16pt line icons, by asset name.
+        case line(String)
         /// Detected foreground process on a tab row; renders its badge in
         /// the icon slot.
         case process(TabProcess)
@@ -916,8 +895,8 @@ struct CommandCenterView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: center.isRenaming ? "pencil" : "magnifyingglass")
-                    .font(.system(size: 14, weight: .regular))
+                Image(center.isRenaming ? "LineRename16" : "LineSearch16")
+                    .renderingMode(.template)
                     .foregroundStyle(Theme.text(0.4))
 
                 TextField(center.inputPlaceholder, text: $center.query)
@@ -1031,14 +1010,28 @@ struct CommandCenterView: View {
 /// One result row — icon slot, title, and trailing context — shared by the
 /// ⌘T palette and the Ctrl-Tab HUD. Hover and tap handling stay at the
 /// call sites.
+/// The drawn modifier and key symbols. Letters stay in the system font.
+nonisolated enum ShortcutKeyIcon {
+    static let assets = [
+        "↩": "KeyReturn12", "⌘": "KeyCommand12", "⇧": "KeyShift12",
+        "⌥": "KeyOption12", "⌃": "KeyControl12", "⇥": "KeyTab12",
+    ]
+
+    static func asset(for key: String) -> String? { assets[key] }
+}
+
 struct PaletteRowView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let icon: PaletteItem.Icon
     let title: String
     var kindLabel: String? = nil
+    /// Quiet text right after the title: an archived folder's path.
+    var detail: String? = nil
     var context: String? = nil
     var showsFolderGlyph: Bool = false
+    /// A shortcut's symbols, in one chip at the trailing edge.
+    var keys: [String] = []
     let isHighlighted: Bool
 
     var body: some View {
@@ -1060,6 +1053,16 @@ struct PaletteRowView: View {
                         .foregroundStyle(Theme.text(0.28))
                         .lineLimit(1)
                 }
+
+                if let detail {
+                    Text(detail)
+                        .font(PaletteFont.secondary(Font.Weight.regular.bumped(for: colorScheme)))
+                        .tracking(PaletteFont.tracking)
+                        .foregroundStyle(Theme.text(isHighlighted ? 0.6 : 0.48))
+                        .lineLimit(1)
+                        // The name is the last to be cut short.
+                        .layoutPriority(-1)
+                }
             }
 
             Spacer(minLength: 16)
@@ -1075,7 +1078,7 @@ struct PaletteRowView: View {
                         // The only context symbol today is the folder hint;
                         // drawn with the custom glyph so it matches the
                         // sidebar's folder rows.
-                        Image("FolderClosed16")
+                        Image("FolderLineClosed16")
                             .resizable()
                             .renderingMode(.template)
                             .aspectRatio(contentMode: .fit)
@@ -1083,6 +1086,29 @@ struct PaletteRowView: View {
                             .frame(width: 16, height: 16)
                     }
                 }
+            }
+
+            if !keys.isEmpty {
+                HStack(spacing: 2) {
+                    ForEach(keys, id: \.self) { key in
+                        if let asset = ShortcutKeyIcon.asset(for: key) {
+                            Image(asset)
+                                .resizable()
+                                .renderingMode(.template)
+                                .frame(width: 11, height: 11)
+                        } else {
+                            Text(key)
+                        }
+                    }
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.text(0.6))
+                .padding(.horizontal, 6)
+                .frame(height: 20)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.ink.opacity(0.08)))
+                .fixedSize()
+                // Taller than the text beside it, but the row isn't.
+                .padding(.vertical, -2)
             }
         }
         .padding(.horizontal, 12)
@@ -1110,7 +1136,29 @@ struct PaletteRowView: View {
             Image(systemName: name)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.text(isHighlighted ? 0.9 : 0.7))
+        case .line(let name):
+            Image(name)
+                .renderingMode(.template)
+                .foregroundStyle(Theme.text(isHighlighted ? 0.9 : 0.7))
         case .space(let spaceIcon):
+            if case .emoji = spaceIcon {
+                spaceFallback(spaceIcon)
+            } else if IconCatalog.shared.spaceIconEntry(for: spaceIcon) != nil {
+                // Always the filled drawing; the highlight changes ink only.
+                SpaceIndicatorIcon(
+                    icon: spaceIcon, isActive: true, size: 16, surface: .commandK,
+                    ink: AnyShapeStyle(Theme.text(isHighlighted ? 0.9 : 0.7))
+                )
+            } else {
+                spaceFallback(spaceIcon)
+            }
+        }
+    }
+
+    /// An emoji, or a symbol the drawn catalog doesn't have.
+    @ViewBuilder
+    private func spaceFallback(_ spaceIcon: SidebarSpace.Icon) -> some View {
+        Group {
             switch spaceIcon {
             case .dot:
                 Circle()
@@ -1195,11 +1243,15 @@ enum PaletteFont {
 /// material is the strongest real blur macOS offers. It follows the system
 /// appearance, so the palette card frosts dark in dark mode, light in light.
 struct PaletteBlurBackdrop: NSViewRepresentable {
+    /// Cuts the blur to an outline a clip shape can't give it.
+    var maskImage: NSImage?
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .hudWindow
         view.blendingMode = .withinWindow
         view.state = .active
+        view.maskImage = maskImage
         return view
     }
 

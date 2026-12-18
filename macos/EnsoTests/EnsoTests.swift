@@ -27,7 +27,7 @@ struct NewTabFolderInheritanceTests {
                 SidebarSpace(
                     name: "Main",
                     pinnedFolders: [folder],
-                    ephemeralSessions: [looseTab]
+                    tabs: [looseTab]
                 )
             ],
             persistToDisk: false
@@ -46,7 +46,7 @@ struct NewTabFolderInheritanceTests {
         let created = try #require(updated.sessions.last)
         #expect(created.id == store.selection)
         #expect(created.workingDirectory == "/tmp/project")
-        #expect(store.activeSpace.ephemeralSessions.count == 1)
+        #expect(store.activeSpace.pinnedSessions.count == 1)
     }
 
     @Test func newTabStaysTopLevelForLooseTab() async throws {
@@ -57,8 +57,8 @@ struct NewTabFolderInheritanceTests {
 
         let updated = try #require(store.activeSpace.pinnedFolders.first { $0.id == folder.id })
         #expect(updated.sessions.count == 1)
-        #expect(store.activeSpace.ephemeralSessions.count == 2)
-        let created = try #require(store.activeSpace.ephemeralSessions.last)
+        #expect(store.activeSpace.pinnedSessions.count == 2)
+        let created = try #require(store.activeSpace.pinnedSessions.last)
         #expect(created.id == store.selection)
         #expect(created.workingDirectory == "/tmp/scratch")
     }

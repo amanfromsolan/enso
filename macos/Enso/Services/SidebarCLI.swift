@@ -139,7 +139,8 @@ struct SidebarCLI {
                     item["kind"] = "tab"
                     item["name"] = tab.title
                     item["cwd"] = tab.workingDirectory
-                    item["pinned"] = row.zone == .pinned
+                    // Kept for the command line tool, which reads it. Always true now.
+                    item["pinned"] = true
                     item["sleeping"] = tab.isSleeping
                     item["selected"] = store.selection == tab.id
                     item["split"] = row.splitContainerID?.uuidString
@@ -208,12 +209,11 @@ struct SidebarCLI {
             guard let key = words.first else { throw usage }
             let tab = try tab(key)
             id = tab.id
-            guard let source = store.spaces.first(where: { $0.sessions.contains { $0.id == id } }) else { throw usage }
+            guard store.spaces.contains(where: { $0.sessions.contains { $0.id == id } }) else { throw usage }
             switch (verb, words.count) {
-            case ("pin", 1):
-                if !store.isPinned(id) { store.pin([id], inSpace: source.id) }
-            case ("unpin", 1):
-                if store.isPinned(id) { store.unpin([id], inSpace: source.id) }
+            case ("pin", 1), ("unpin", 1):
+                // Every tab stays until it's closed: nothing to change.
+                break
             case ("rename", 2):
                 store.rename(tab, to: try validName(words[1]))
             case ("move", 3), ("move", 5):
@@ -252,12 +252,13 @@ struct SidebarCLI {
         let target = try space(words[1])
         let title = try validName(words[2])
         var parent: UUID?
-        var focus = false, pinned = false
+        var focus = false
         var options = words.dropFirst(3)
         while let option = options.popFirst() {
             switch option {
             case "--focus" where !focus && words[0] == "tab": focus = true
-            case "--pin" where !pinned && words[0] == "tab": pinned = true
+            // Every tab stays until it's closed, so there is nothing to pin.
+            case "--pin" where words[0] == "tab": break
             case "--folder" where parent == nil:
                 guard let key = options.popFirst() else { throw usage }
                 parent = try folder(key, in: target).id
@@ -271,7 +272,7 @@ struct SidebarCLI {
         let tab = TerminalSession(title: title, titleOrigin: .user, workingDirectory: cwd,
                                   accent: .cycling(index: store.sessions.count))
         let line = command.isEmpty ? nil : command.map(AgentLaunchSanitizer.shellQuoted).joined(separator: " ")
-        store.addServerTab(tab, in: target.id, folder: parent, pinned: pinned, command: line)
+        store.addServerTab(tab, in: target.id, folder: parent, command: line)
         if focus {
             store.reveal(tab.id)
             NSApp?.activate(ignoringOtherApps: true)
@@ -283,8 +284,7 @@ struct SidebarCLI {
         switch options[0] {
         case "--space" where options.count == 2:
             let target = try space(options[1])
-            if store.isPinned(id) { store.pin([id], inSpace: target.id) }
-            else { store.unpin([id], inSpace: target.id) }
+            store.moveToEnd([id], ofSpace: target.id)
         case "--folder" where options.count == 2:
             store.move([id], toFolder: try folder(options[1], in: nil).id)
         case "--space" where options.count == 4 && options[2] == "--folder":

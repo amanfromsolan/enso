@@ -87,7 +87,7 @@ struct SplitTreeTests {
 struct SplitStoreTests {
     private func makeStore(sessions: [TerminalSession]) -> TerminalSessionStore {
         TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", ephemeralSessions: sessions)],
+            spaces: [SidebarSpace(name: "Main", tabs: sessions)],
             persistToDisk: false
         )
     }
@@ -244,9 +244,9 @@ struct SplitStoreTests {
         store.splitSelection(direction: .horizontal)
         let newID = store.splitContainer(containing: source.id)!.memberIDs.last!
 
-        // Pinning relocates the row; the pane exits its container, which
+        // Moving relocates the row; the pane exits its container, which
         // dissolves at one member.
-        store.pin([newID], inSpace: store.activeSpaceID)
+        store.moveToEnd([newID], ofSpace: store.activeSpaceID)
 
         #expect(store.splitContainers.isEmpty)
         #expect(store.sessions.count == 2)
@@ -256,10 +256,10 @@ struct SplitStoreTests {
         let source = TerminalSession(title: "src", workingDirectory: "/tmp")
         let store = TerminalSessionStore(
             spaces: [
-                SidebarSpace(name: "Main", ephemeralSessions: [source]),
+                SidebarSpace(name: "Main", tabs: [source]),
                 SidebarSpace(
                     name: "Other",
-                    ephemeralSessions: [TerminalSession(title: "keep", workingDirectory: "~")]
+                    tabs: [TerminalSession(title: "keep", workingDirectory: "~")]
                 ),
             ],
             persistToDisk: false

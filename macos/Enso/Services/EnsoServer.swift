@@ -593,7 +593,8 @@ final class EnsoServerEvents {
         let labels = terminal["labels"] as? [String: String]
         let argv = terminal["argv"] as? [String] ?? []
         let id: UUID
-        if let existing = store.sessions.first(where: {
+        // An archived tab is asleep, and must not come back as a second tab.
+        if let existing = store.knownSessions.first(where: {
             $0.externalTerminal?.address == address || ($0.externalTerminal == nil && $0.serverTarget == name)
         }) {
             guard !existing.isSleeping else { return }

@@ -68,8 +68,8 @@ struct SidebarToggleButton: View {
     var body: some View {
         let opacity = isHovered ? 0.9 : 0.65
         Button(action: action) {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 13, weight: .medium))
+            Image("SidebarLine16")
+                .renderingMode(.template)
                 .foregroundStyle(isOnTerminal ? AnyShapeStyle(terminalInk.opacity(opacity)) : AnyShapeStyle(Tone.text(opacity)))
                 .frame(width: Self.width, height: 22)
                 .background(

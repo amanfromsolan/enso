@@ -4,6 +4,7 @@ struct TerminalRootView: View {
     @ObservedObject var store: TerminalSessionStore
     @StateObject private var switcher = TabSwitcher()
     @ObservedObject private var commandCenter = CommandCenter.shared
+    @ObservedObject private var addFolder = AddFolderCenter.shared
     @ObservedObject private var updateController = UpdateController.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.controlActiveState) private var controlActiveState
@@ -167,7 +168,7 @@ struct TerminalRootView: View {
         .overlay(alignment: .leading) {
             if !store.isSidebarVisible {
                 ZStack(alignment: .leading) {
-                    PeekMouseMonitor(isPeeking: isPeeking, dismissEdge: store.sidebarWidth + PeekMouseMonitor.dismissMargin) { peek in
+                    PeekMouseMonitor(isPeeking: isPeeking, dismissEdge: peekDismissEdge) { peek in
                         withAnimation(.spring(duration: 0.24, bounce: peek ? 0.1 : 0)) {
                             isPeeking = peek
                         }
@@ -189,7 +190,7 @@ struct TerminalRootView: View {
         }
         // Above the peek overlay so it stays clickable on a hovered-in
         // sidebar; in full screen this is the only toggle affordance.
-        // Centred on the capsule across from it.
+        // Centred on the lights' line.
         .overlay(alignment: .topLeading) {
             if isFullScreen {
                 TitlebarSidebarToggle(
@@ -232,6 +233,32 @@ struct TerminalRootView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
+            }
+        }
+        // Add Folder, beside the sidebar's name line.
+        .overlay(alignment: .topLeading) {
+            if addFolder.isOpen {
+                GeometryReader { window in
+                    let leading = store.sidebarWidth + 4
+                    let card = min(560, window.size.width - leading - AddFolderCard.arrowWidth - 12)
+                    ZStack(alignment: .topLeading) {
+                        // Invisible, but a click anywhere else closes it,
+                        // the button that opened it included.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { addFolder.close() }
+
+                        AddFolderPopover(center: addFolder)
+                            .frame(
+                                width: max(0, card) + AddFolderCard.arrowWidth,
+                                height: max(0, min(480, window.size.height - 40 - 12)),
+                                alignment: .topLeading
+                            )
+                            .padding(.leading, leading)
+                            .padding(.top, 64 - AddFolderCard.arrowCentre)
+                    }
+                }
+                .ignoresSafeArea()
             }
         }
         // Space editor in a native popover, pointing at the sidebar it
@@ -328,6 +355,7 @@ struct TerminalRootView: View {
             restoreSelection()
             switcher.attach(to: store)
             commandCenter.attach(to: store)
+            addFolder.attach(to: store)
             #if DEBUG
             // Design scaffold, opt-in: ENSO_WHATS_NEW=1 fakes a found
             // update (sidebar card); =sheet also opens the What's New
@@ -353,6 +381,16 @@ struct TerminalRootView: View {
         .onChange(of: store.selection) { _, selection in
             storedSelection = selection?.uuidString
         }
+        // The popover is about the space on screen and hangs off the sidebar.
+        .onChange(of: store.activeSpaceID) { _, _ in addFolder.close() }
+        // ⌘N, ⌘1–9 and ⌃Tab still work under it, and take the keyboard.
+        .onChange(of: store.selection) { _, _ in addFolder.close() }
+        .onChange(of: store.isSidebarVisible) { _, _ in addFolder.close() }
+    }
+
+    /// A peeked sidebar stays out while its Add Folder popover is open.
+    private var peekDismissEdge: CGFloat {
+        addFolder.isOpen ? .infinity : store.sidebarWidth + PeekMouseMonitor.dismissMargin
     }
 
     /// The popover's binding. A close from outside (a click elsewhere, the
@@ -397,7 +435,7 @@ struct TerminalRootView: View {
     }
 
     /// The sheet's colour pad drives the chrome through the store's preview.
-    /// The pill's context menu can open the sheet on a space that isn't
+    /// A space icon's context menu can open the sheet on a space that isn't
     /// showing, whose preview the store would ignore; touching the pad
     /// brings that space up first, so the colour is visible while you pick.
     private func previewSpaceColour(_ spaceID: SidebarSpace.ID, hue: Double, strength: Double, settling: Bool) {
@@ -419,7 +457,7 @@ struct TerminalRootView: View {
     /// The sidebar column shared by the docked and peeked presentations. The
     /// top line, the drag band behind it and the inactive-window dim all live
     /// inside SidebarView now: the space menu needs its pager, and the dim
-    /// can't sit on an ancestor of the glass controls.
+    /// is applied piece by piece there.
     ///
     /// The space tone is scoped to the chrome that draws with it (this
     /// column, the ground, the toggles), not the whole root: a crossfade
@@ -437,9 +475,7 @@ struct TerminalRootView: View {
             .frame(maxHeight: .infinity)
             .background(
                 // Same tint the pinned sidebar sits on, so pinning from a peek
-                // doesn't shift the panel's brightness. The shadow goes on
-                // this opaque backdrop, not the column, to stay off the glass
-                // controls' ancestors.
+                // doesn't shift the panel's brightness.
                 SidebarMaterial()
                     .overlay(Theme.windowWash)
                     .overlay(Rectangle().fill(Tone.surface))

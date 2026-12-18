@@ -147,7 +147,7 @@ struct AgentAttentionWatcherTests {
 
     private func makeStore(_ sessions: [TerminalSession]) -> TerminalSessionStore {
         TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", ephemeralSessions: sessions)],
+            spaces: [SidebarSpace(name: "Main", tabs: sessions)],
             persistToDisk: false
         )
     }
@@ -277,8 +277,8 @@ struct AgentAttentionWatcherTests {
         let away = TerminalSession(title: "away", workingDirectory: "~")
         let store = TerminalSessionStore(
             spaces: [
-                SidebarSpace(name: "Main", ephemeralSessions: [home]),
-                SidebarSpace(name: "Other", ephemeralSessions: [away]),
+                SidebarSpace(name: "Main", tabs: [home]),
+                SidebarSpace(name: "Other", tabs: [away]),
             ],
             persistToDisk: false
         )

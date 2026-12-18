@@ -15,7 +15,7 @@ struct PaneFolderPickerTests {
         var parent = TerminalFolder(title: "Parent", sessions: [tab("outer")])
         parent.items.append(.folder(nested))
         let space = SidebarSpace(
-            name: "Main", pinnedItems: [.tab(tab("pinned")), .folder(parent)], ephemeralSessions: [tab("loose")]
+            name: "Main", pinnedItems: [.tab(tab("pinned")), .folder(parent)], tabs: [tab("loose")]
         )
 
         #expect(space.folderMenuRows.map(\.folder.title) == ["Parent", "Nested"])
@@ -26,7 +26,7 @@ struct PaneFolderPickerTests {
         let (first, second, elsewhere) = (tab("first"), tab("second"), tab("elsewhere"))
         let folder = TerminalFolder(title: "Work", sessions: [first, second])
         let store = TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", pinnedItems: [.folder(folder)], ephemeralSessions: [elsewhere])],
+            spaces: [SidebarSpace(name: "Main", pinnedItems: [.folder(folder)], tabs: [elsewhere])],
             persistToDisk: false
         )
         store.selection = second.id
@@ -40,7 +40,7 @@ struct PaneFolderPickerTests {
     @Test func openingAnEmptyFolderStartsATabInIt() throws {
         let folder = TerminalFolder(title: "Empty", sessions: [])
         let store = TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", pinnedItems: [.folder(folder)], ephemeralSessions: [tab("a")])],
+            spaces: [SidebarSpace(name: "Main", pinnedItems: [.folder(folder)], tabs: [tab("a")])],
             persistToDisk: false
         )
         let empty = try #require(store.activeSpace.pinnedFolders.first)

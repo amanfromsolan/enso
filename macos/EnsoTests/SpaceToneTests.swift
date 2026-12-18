@@ -378,17 +378,14 @@ struct SpaceToneTests {
                 pairs.append(("inkMark \(op)", Tone.inkMark(op), Theme.ink.opacity(op)))
             }
             pairs += [
+                ("folder", Tone.folder, Theme.ink.opacity(0.6)),
                 ("chip", Tone.chip, Color.white.opacity(dark ? 0.13 : 0.82)),
                 ("shadow near", Tone.chipShadowNear, Color.black.opacity(dark ? 0.2 : 0.06)),
                 ("shadow far", Tone.chipShadowFar, Color.black.opacity(dark ? 0.22 : 0.13)),
-                ("glass tint", Tone.glassTint, Color.black.opacity(dark ? 0.1 : 0.05)),
-                ("glass rim", Tone.glassRim, Theme.ink.opacity(0.1)),
                 ("accent", Tone.accent(), Color.accentColor),
                 ("accent .22", Tone.accent(0.22), Color.accentColor.opacity(0.22)),
                 ("surface", Tone.surface, Color.clear),
                 ("gutter", Tone.gutter, Color.clear),
-                ("glass fill", Tone.glassFill, Color.clear),
-                ("thumb tint", Tone.thumbTint, Color.clear),
             ]
             for (label, style, today) in pairs {
                 let got = Self.resolved(style, dark: dark)
@@ -464,8 +461,8 @@ struct SpaceToneTests {
 
     @MainActor
     @Test func storeDrivesTheToneFromTheActiveSpace() {
-        let main = SidebarSpace(name: "Main", ephemeralSessions: [TerminalSession(title: "a", workingDirectory: "~")])
-        let work = SidebarSpace(name: "Work", ephemeralSessions: [TerminalSession(title: "b", workingDirectory: "~")])
+        let main = SidebarSpace(name: "Main", tabs: [TerminalSession(title: "a", workingDirectory: "~")])
+        let work = SidebarSpace(name: "Work", tabs: [TerminalSession(title: "b", workingDirectory: "~")])
         let store = TerminalSessionStore(spaces: [main, work], persistToDisk: false)
         #expect(store.toneDriver.tone.isNeutral)
 
@@ -499,7 +496,7 @@ struct SpaceToneTests {
     /// nothing, and clearing it springs back to the saved colour.
     @MainActor
     @Test func settlingPreviewSpringsWithoutSaving() {
-        let main = SidebarSpace(name: "Main", ephemeralSessions: [TerminalSession(title: "a", workingDirectory: "~")])
+        let main = SidebarSpace(name: "Main", tabs: [TerminalSession(title: "a", workingDirectory: "~")])
         let store = TerminalSessionStore(spaces: [main], persistToDisk: false)
         let saved = SpaceColour(hue: .teal, strength: 1)
         store.setSpaceColour(main.id, to: saved)
@@ -556,7 +553,7 @@ struct SpaceToneTests {
     /// workspace). Only the tone driver should hear about it.
     @MainActor
     @Test func dragPreviewDoesNotPublishTheStore() {
-        let main = SidebarSpace(name: "Main", ephemeralSessions: [TerminalSession(title: "a", workingDirectory: "~")])
+        let main = SidebarSpace(name: "Main", tabs: [TerminalSession(title: "a", workingDirectory: "~")])
         let store = TerminalSessionStore(spaces: [main], persistToDisk: false)
         var storeChanges = 0
         var driverChanges = 0
@@ -589,7 +586,7 @@ struct SpaceToneTests {
             }
         }
         let tone = SpaceChromeTone(hue: 4.4, strength: 2.6)
-        let styles: [ToneStyle] = [Tone.text(0.62), Tone.ink(0.07), Tone.glyph(0.5), Tone.surface, Tone.chip, Tone.glassTint]
+        let styles: [ToneStyle] = [Tone.text(0.62), Tone.ink(0.07), Tone.glyph(0.5), Tone.surface, Tone.chip, Tone.folder]
         let resolves = 20_000
         let resolve = clock.measure {
             for i in 0..<resolves {

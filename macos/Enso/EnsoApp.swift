@@ -166,7 +166,8 @@ struct EnsoApp: App {
         // read-only and must not collect anything against a view it knows
         // is partial.
         AgentSessionStore.shared.bootstrap(
-            knownTabIDs: Set(store.sessions.map(\.id)),
+            // Archived tabs too: their conversations come back with them.
+            knownTabIDs: Set(store.knownSessions.map(\.id)),
             collectingOrphans: !store.isStateReadOnly
         )
 

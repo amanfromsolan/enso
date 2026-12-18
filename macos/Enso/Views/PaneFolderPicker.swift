@@ -80,7 +80,7 @@ struct PaneFolderPicker: View {
     private func label(_ folder: TerminalFolder) -> some View {
         HStack(spacing: 5) {
             // The header identifies the folder, independent of sidebar expansion.
-            Image("FolderClosed16")
+            Image("FolderLineClosed16")
                 .resizable()
                 .renderingMode(.template)
                 .aspectRatio(contentMode: .fit)
@@ -101,9 +101,9 @@ struct PaneFolderPicker: View {
     private func items(current: TerminalFolder, in space: SidebarSpace) -> [PaneHeaderMenu.Item] {
         // The menu follows the sidebar even when the terminal uses the opposite appearance.
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let tint = NSColor(store.toneDriver.tone.color(Tone.glyph(0.6), dark: dark))
-        let open = Self.menuImage("FolderOpen16", tint: tint)
-        let closed = Self.menuImage("FolderClosed16", tint: tint)
+        let tint = NSColor(store.toneDriver.tone.color(Tone.folder, dark: dark))
+        let open = Self.menuImage("FolderLineOpen16", tint: tint)
+        let closed = Self.menuImage("FolderLineClosed16", tint: tint)
         return space.folderMenuRows.map { row in
             let folder = row.folder
             return PaneHeaderMenu.Item(

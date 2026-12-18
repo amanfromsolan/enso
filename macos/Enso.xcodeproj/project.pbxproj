@@ -15,7 +15,6 @@
 		A1PERFM012FD810C30001BF12 /* PerfMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1PERFM022FD810C30001BF12 /* PerfMonitor.swift */; };
 		A1PERFV012FD810C30001BF12 /* PerfBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1PERFV022FD810C30001BF12 /* PerfBarView.swift */; };
 		A1SWTST012FD810C30001BF12 /* SpaceSwitchTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SWTST022FD810C30001BF12 /* SpaceSwitchTest.swift */; };
-		A1SWTUN012FD810C30001BF12 /* SwipeTuner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SWTUN022FD810C30001BF12 /* SwipeTuner.swift */; };
 		A1BOXTB012FD810C30001BF12 /* BoxTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1BOXTB022FD810C30001BF12 /* BoxTabs.swift */; };
 		A100000E2FD810C30001BF12 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A100000D2FD810C30001BF12 /* Assets.xcassets */; };
 		A10000102FD810C30001BF12 /* TerminalCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000012FD810C30001BF12 /* TerminalCommands.swift */; };
@@ -27,6 +26,7 @@
 		A1SDBDRP042FD810C30001BF12 /* SidebarDropSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SDBDRP022FD810C30001BF12 /* SidebarDropSupport.swift */; };
 		A10000152FD810C30001BF12 /* TerminalHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000062FD810C30001BF12 /* TerminalHeaderView.swift */; };
 		741946DBD03545FC84BA17D9 /* PaneFolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EED785FD7D04A1C88042237 /* PaneFolderPicker.swift */; };
+		ADDF01DE0146FD810C30001A /* AddFolderPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDF01DE0246FD810C30001A /* AddFolderPopover.swift */; };
 		A10000162FD810C30001BF12 /* TerminalRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000072FD810C30001BF12 /* TerminalRootView.swift */; };
 		A10000172FD810C30001BF12 /* TerminalWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000082FD810C30001BF12 /* TerminalWorkspaceView.swift */; };
 		A10000302FD810C30001BF12 /* GhosttyRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000332FD810C30001BF12 /* GhosttyRuntime.swift */; };
@@ -50,6 +50,8 @@
 		A1GRES0012FD810C30001BF12 /* terminfo in Resources */ = {isa = PBXBuildFile; fileRef = A1GRES0022FD810C30001BF12 /* terminfo */; };
 		A1GRES0032FD810C30001BF12 /* ghostty in Resources */ = {isa = PBXBuildFile; fileRef = A1GRES0042FD810C30001BF12 /* ghostty */; };
 		A1PICKSF012FD810C30001BF12 /* sf-symbols.json in Resources */ = {isa = PBXBuildFile; fileRef = A1PICKSF022FD810C30001BF12 /* sf-symbols.json */; };
+		A1SPCICL012FD810C30001BF12 /* space-icons-licenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = A1SPCICL022FD810C30001BF12 /* space-icons-licenses.txt */; };
+		A1SPCICJ012FD810C30001BF12 /* space-icons.json in Resources */ = {isa = PBXBuildFile; fileRef = A1SPCICJ022FD810C30001BF12 /* space-icons.json */; };
 		A1PICKEM012FD810C30001BF12 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = A1PICKEM022FD810C30001BF12 /* emoji.json */; };
 		A1QUITG012FD810C30001BF12 /* QuitGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1QUITG022FD810C30001BF12 /* QuitGuard.swift */; };
 		A1SLEEPC012FD810C30001BF12 /* SleepConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SLEEPC022FD810C30001BF12 /* SleepConfirmation.swift */; };
@@ -60,6 +62,7 @@
 		A1SPLTRE012FD810C30001BF12 /* SplitTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SPLTRE022FD810C30001BF12 /* SplitTree.swift */; };
 		A1TABPRC012FD810C30001BF12 /* TabProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1TABPRC022FD810C30001BF12 /* TabProcess.swift */; };
 		A1ICNCAT012FD810C30001BF12 /* IconCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1ICNCAT022FD810C30001BF12 /* IconCatalog.swift */; };
+		A1SPCICS012FD810C30001BF12 /* SpaceIconLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SPCICS022FD810C30001BF12 /* SpaceIconLibrary.swift */; };
 		A1TABSW012FD810C30001BF12 /* TabSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1TABSW022FD810C30001BF12 /* TabSwitcher.swift */; };
 		A1UPDCRD012FD810C30001BF12 /* UpdateCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1UPDCRD022FD810C30001BF12 /* UpdateCardView.swift */; };
 		A1UPDCTL012FD810C30001BF12 /* UpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1UPDCTL022FD810C30001BF12 /* UpdateController.swift */; };
@@ -101,6 +104,7 @@
 		A1SDBDRP022FD810C30001BF12 /* SidebarDropSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarDropSupport.swift; sourceTree = "<group>"; };
 		A10000062FD810C30001BF12 /* TerminalHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalHeaderView.swift; sourceTree = "<group>"; };
 		8EED785FD7D04A1C88042237 /* PaneFolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneFolderPicker.swift; sourceTree = "<group>"; };
+		ADDF01DE0246FD810C30001A /* AddFolderPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFolderPopover.swift; sourceTree = "<group>"; };
 		A10000072FD810C30001BF12 /* TerminalRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalRootView.swift; sourceTree = "<group>"; };
 		A10000082FD810C30001BF12 /* TerminalWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalWorkspaceView.swift; sourceTree = "<group>"; };
 		A10000092FD810C30001BF12 /* EnsoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnsoApp.swift; sourceTree = "<group>"; };
@@ -111,7 +115,6 @@
 		A1PERFM022FD810C30001BF12 /* PerfMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfMonitor.swift; sourceTree = "<group>"; };
 		A1PERFV022FD810C30001BF12 /* PerfBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfBarView.swift; sourceTree = "<group>"; };
 		A1SWTST022FD810C30001BF12 /* SpaceSwitchTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceSwitchTest.swift; sourceTree = "<group>"; };
-		A1SWTUN022FD810C30001BF12 /* SwipeTuner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeTuner.swift; sourceTree = "<group>"; };
 		A1BOXTB022FD810C30001BF12 /* BoxTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoxTabs.swift; sourceTree = "<group>"; };
 		A100000D2FD810C30001BF12 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000332FD810C30001BF12 /* GhosttyRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyRuntime.swift; sourceTree = "<group>"; };
@@ -135,6 +138,8 @@
 		A1GRES0022FD810C30001BF12 /* terminfo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = terminfo; path = Resources/terminfo; sourceTree = "<group>"; };
 		A1GRES0042FD810C30001BF12 /* ghostty */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ghostty; path = Resources/ghostty; sourceTree = "<group>"; };
 		A1PICKSF022FD810C30001BF12 /* sf-symbols.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "sf-symbols.json"; path = "Resources/sf-symbols.json"; sourceTree = "<group>"; };
+		A1SPCICL022FD810C30001BF12 /* space-icons-licenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "space-icons-licenses.txt"; path = "Resources/space-icons-licenses.txt"; sourceTree = "<group>"; };
+		A1SPCICJ022FD810C30001BF12 /* space-icons.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "space-icons.json"; path = "Resources/space-icons.json"; sourceTree = "<group>"; };
 		A1PICKEM022FD810C30001BF12 /* emoji.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "emoji.json"; path = "Resources/emoji.json"; sourceTree = "<group>"; };
 		A1QUITG022FD810C30001BF12 /* QuitGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuitGuard.swift; sourceTree = "<group>"; };
 		A1SLEEPC022FD810C30001BF12 /* SleepConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepConfirmation.swift; sourceTree = "<group>"; };
@@ -143,6 +148,7 @@
 		A1SETPNL022FD810C30001BF12 /* SettingsPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPanelView.swift; sourceTree = "<group>"; };
 		A1TABPRC022FD810C30001BF12 /* TabProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabProcess.swift; sourceTree = "<group>"; };
 		A1ICNCAT022FD810C30001BF12 /* IconCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconCatalog.swift; sourceTree = "<group>"; };
+		A1SPCICS022FD810C30001BF12 /* SpaceIconLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceIconLibrary.swift; sourceTree = "<group>"; };
 		A1TABSW022FD810C30001BF12 /* TabSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSwitcher.swift; sourceTree = "<group>"; };
 		A1UPDCRD022FD810C30001BF12 /* UpdateCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCardView.swift; sourceTree = "<group>"; };
 		A1UPDCTL022FD810C30001BF12 /* UpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateController.swift; sourceTree = "<group>"; };
@@ -230,6 +236,8 @@
 				A1GRES0042FD810C30001BF12 /* ghostty */,
 				A1AGRES0022FD810C30001BF12 /* agent-shims */,
 				A1PICKSF022FD810C30001BF12 /* sf-symbols.json */,
+				A1SPCICL022FD810C30001BF12 /* space-icons-licenses.txt */,
+				A1SPCICJ022FD810C30001BF12 /* space-icons.json */,
 				A1PICKEM022FD810C30001BF12 /* emoji.json */,
 				A100000B2FD810C30001BF12 /* ContentView.swift */,
 				A10000092FD810C30001BF12 /* EnsoApp.swift */,
@@ -264,7 +272,6 @@
 				A1PERFM022FD810C30001BF12 /* PerfMonitor.swift */,
 				A1PERFV022FD810C30001BF12 /* PerfBarView.swift */,
 				A1SWTST022FD810C30001BF12 /* SpaceSwitchTest.swift */,
-				A1SWTUN022FD810C30001BF12 /* SwipeTuner.swift */,
 				A1BOXTB022FD810C30001BF12 /* BoxTabs.swift */,
 			);
 			path = DevTools;
@@ -277,6 +284,7 @@
 				A1SPLTRE022FD810C30001BF12 /* SplitTree.swift */,
 				A1TABPRC022FD810C30001BF12 /* TabProcess.swift */,
 				A1ICNCAT022FD810C30001BF12 /* IconCatalog.swift */,
+				A1SPCICS022FD810C30001BF12 /* SpaceIconLibrary.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -330,6 +338,7 @@
 				A10000052FD810C30001BF12 /* SidebarView.swift */,
 				A10000062FD810C30001BF12 /* TerminalHeaderView.swift */,
 				8EED785FD7D04A1C88042237 /* PaneFolderPicker.swift */,
+				ADDF01DE0246FD810C30001A /* AddFolderPopover.swift */,
 				A10000072FD810C30001BF12 /* TerminalRootView.swift */,
 				A10000082FD810C30001BF12 /* TerminalWorkspaceView.swift */,
 				A1UPDCRD022FD810C30001BF12 /* UpdateCardView.swift */,
@@ -478,6 +487,8 @@
 				A1GRES0032FD810C30001BF12 /* ghostty in Resources */,
 				A1AGRES0012FD810C30001BF12 /* agent-shims in Resources */,
 				A1PICKSF012FD810C30001BF12 /* sf-symbols.json in Resources */,
+				A1SPCICL012FD810C30001BF12 /* space-icons-licenses.txt in Resources */,
+				A1SPCICJ012FD810C30001BF12 /* space-icons.json in Resources */,
 				A1PICKEM012FD810C30001BF12 /* emoji.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -511,7 +522,6 @@
 				A1PERFM012FD810C30001BF12 /* PerfMonitor.swift in Sources */,
 				A1PERFV012FD810C30001BF12 /* PerfBarView.swift in Sources */,
 				A1SWTST012FD810C30001BF12 /* SpaceSwitchTest.swift in Sources */,
-				A1SWTUN012FD810C30001BF12 /* SwipeTuner.swift in Sources */,
 				A1BOXTB012FD810C30001BF12 /* BoxTabs.swift in Sources */,
 				A10000102FD810C30001BF12 /* TerminalCommands.swift in Sources */,
 				A1QUITG012FD810C30001BF12 /* QuitGuard.swift in Sources */,
@@ -521,6 +531,7 @@
 				A1SPLTRE012FD810C30001BF12 /* SplitTree.swift in Sources */,
 				A1TABPRC012FD810C30001BF12 /* TabProcess.swift in Sources */,
 				A1ICNCAT012FD810C30001BF12 /* IconCatalog.swift in Sources */,
+				A1SPCICS012FD810C30001BF12 /* SpaceIconLibrary.swift in Sources */,
 				A10000122FD810C30001BF12 /* GhosttyTerminalHostView.swift in Sources */,
 				A1AGSAN0012FD810C30001BF12 /* AgentLaunchSanitizer.swift in Sources */,
 				A1AGADP0012FD810C30001BF12 /* AgentSessionAdapter.swift in Sources */,
@@ -548,6 +559,7 @@
 				A1SETPNL012FD810C30001BF12 /* SettingsPanelView.swift in Sources */,
 				A10000152FD810C30001BF12 /* TerminalHeaderView.swift in Sources */,
 				741946DBD03545FC84BA17D9 /* PaneFolderPicker.swift in Sources */,
+				ADDF01DE0146FD810C30001A /* AddFolderPopover.swift in Sources */,
 				A10000162FD810C30001BF12 /* TerminalRootView.swift in Sources */,
 				A10000172FD810C30001BF12 /* TerminalWorkspaceView.swift in Sources */,
 				A1UPDCTL012FD810C30001BF12 /* UpdateController.swift in Sources */,

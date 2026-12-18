@@ -6,8 +6,8 @@ import Testing
 /// Projection-model coverage: flatten ordering, the drag payload codec, and
 /// the resolver's mapping from pointer positions to drop proposals.
 struct SidebarDropModelTests {
-    // Fixture: loose pinned [A, B], folder F [f1, f2] (expanded), folder G
-    // [g1] (collapsed), ephemeral [e1, e2].
+    // Fixture: loose [A, B], folder F [f1, f2] (expanded), folder G
+    // [g1] (collapsed), loose [e1, e2].
     private struct Fixture {
         let space: SidebarSpace
         let a: UUID, b: UUID
@@ -29,7 +29,7 @@ struct SidebarDropModelTests {
             name: "Main",
             pinnedFolders: [folderF, folderG],
             pinnedSessions: [a, b],
-            ephemeralSessions: [e1, e2]
+            tabs: [e1, e2]
         )
         return Fixture(
             space: space,
@@ -39,26 +39,20 @@ struct SidebarDropModelTests {
     }
 
     /// 30pt rows from y=40 (optionally gapped), rows indented 10pt per
-    /// nesting level, a 17pt divider between the zones — a simplified but
+    /// nesting level, and the marker under the last row — a simplified but
     /// faithful layout.
     private func layout(
         _ rows: [SidebarFlatRow],
         gap: CGFloat = 0
-    ) -> (frames: [UUID: CGRect], divider: CGRect) {
+    ) -> (frames: [UUID: CGRect], listEnd: CGRect) {
         var frames: [UUID: CGRect] = [:]
         var y: CGFloat = 40
-        for row in rows where row.zone == .pinned {
+        for row in rows {
             let x: CGFloat = 10 + 10 * CGFloat(row.depth)
             frames[row.id] = CGRect(x: x, y: y, width: 244 - x, height: 30)
             y += 30 + gap
         }
-        let divider = CGRect(x: 10, y: y, width: 234, height: 17)
-        y += 17
-        for row in rows where row.zone == .ephemeral {
-            frames[row.id] = CGRect(x: 10, y: y, width: 234, height: 30)
-            y += 30 + gap
-        }
-        return (frames, divider)
+        return (frames, CGRect(x: 10, y: y, width: 234, height: 2))
     }
 
     private func makeResolver(
@@ -71,8 +65,8 @@ struct SidebarDropModelTests {
             space: fixture.space, collapsedFolderIDs: collapsed, selection: selection,
             splitContainers: splitContainers
         )
-        let (frames, divider) = layout(rows)
-        return SidebarDropResolver(rows: rows, rowFrames: frames, dividerFrame: divider)
+        let (frames, listEnd) = layout(rows)
+        return SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
     }
 
     private func target(
@@ -97,7 +91,7 @@ struct SidebarDropModelTests {
 
     // MARK: Flatten
 
-    @Test func flattenOrdersLooseThenFoldersThenEphemeral() {
+    @Test func flattenKeepsTheOneListsOrder() {
         let fx = makeFixture()
         let rows = flattenSidebar(
             space: fx.space, collapsedFolderIDs: [fx.folderG], selection: nil, splitContainers: []
@@ -105,7 +99,6 @@ struct SidebarDropModelTests {
         #expect(rows.map(\.id) == [fx.a, fx.b, fx.folderF, fx.f1, fx.f2, fx.folderG, fx.e1, fx.e2])
         #expect(rows[3].parentFolderID == fx.folderF)
         #expect(rows[5].kind == .folder(collapsed: true))
-        #expect(rows[6].zone == .ephemeral)
     }
 
     @Test func flattenPeeksTheCollapsedFolderActiveTab() {
@@ -176,7 +169,7 @@ struct SidebarDropModelTests {
 
     // MARK: Tab projection — loose pinned rows
     // Layout: A 40–70, B 70–100, F 100–130, f1 130–160, f2 160–190,
-    // G 190–220, divider 220–237 (boundary 228.5), e1 237–267, e2 267–297.
+    // G 190–220, e1 220–250, e2 250–280.
 
     @Test func tabOverRowTopHalfLandsBeforeIt() {
         let fx = makeFixture()
@@ -238,23 +231,36 @@ struct SidebarDropModelTests {
 
     @Test func tabBelowTheLastFolderPicksDepthByDragDelta() {
         let fx = makeFixture()
-        let resolver = makeResolver(fx, collapsed: [fx.folderG])
-        // Dragged rightward: the gap below the last (collapsed) folder
-        // extends it.
-        #expect(target(resolver, y: 225, dragging: .tabs([fx.e2]), delta: 14) == .appendToFolder(fx.folderG))
-        // No travel: loose tab at the end of the pinned zone.
-        #expect(target(resolver, y: 225, dragging: .tabs([fx.e2])) == .appendToPinned)
+        let rows = flattenSidebar(
+            space: fx.space, collapsedFolderIDs: [fx.folderG], selection: nil, splitContainers: []
+        )
+        let (frames, listEnd) = layout(rows, gap: 8)
+        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
+        // Layout: G 230–260, e1 268–298. Pointer in the gap at y=264.
+        // Dragged rightward: the gap below the collapsed folder extends it.
+        #expect(target(resolver, y: 264, dragging: .tabs([fx.a]), delta: 14) == .appendToFolder(fx.folderG))
+        // No travel: a loose tab after the folder, before the next one.
+        #expect(target(resolver, y: 264, dragging: .tabs([fx.a])) == .insertBefore(fx.e1))
     }
 
-    @Test func tabInEphemeralZoneInsertsByRowAndAppendsAtEnd() {
+    @Test func tabsAfterTheLastFolderInsertByRowAndAppendAtEnd() {
         let fx = makeFixture()
         let resolver = makeResolver(fx, collapsed: [fx.folderG])
-        // Just past the divider midline: before the first ephemeral row.
-        #expect(target(resolver, y: 230, dragging: .tabs([fx.a])) == .insertBefore(fx.e1))
-        #expect(target(resolver, y: 260, dragging: .tabs([fx.a])) == .insertBefore(fx.e2))
-        #expect(target(resolver, y: 290, dragging: .tabs([fx.a])) == .appendToEphemeral)
-        // Way below the rows, over the new-terminal button and spacer.
-        #expect(target(resolver, y: 500, dragging: .tabs([fx.a])) == .appendToEphemeral)
+        // e1 220–250, e2 250–280, straight after G: no line between.
+        #expect(target(resolver, y: 240, dragging: .tabs([fx.a])) == .insertBefore(fx.e2))
+        #expect(target(resolver, y: 275, dragging: .tabs([fx.a])) == .appendToEnd)
+        // Way below the rows: still the end of the one list.
+        #expect(target(resolver, y: 500, dragging: .tabs([fx.a])) == .appendToEnd)
+    }
+
+    /// The last tab has one place at the bottom: under it is its own slot,
+    /// however far down the pointer goes.
+    @Test func lastTabHasOnePlaceAtTheBottom() {
+        let fx = makeFixture()
+        let resolver = makeResolver(fx, collapsed: [fx.folderG])
+        for y in [265, 279, 281, 290, 400, 900] as [CGFloat] {
+            #expect(resolution(resolver, y: y, dragging: .tabs([fx.e2])) == .noOp, "y \(y)")
+        }
     }
 
     @Test func tabDropOnItsOwnSlotIsANoOpNotForbidden() {
@@ -266,7 +272,7 @@ struct SidebarDropModelTests {
         #expect(resolution(resolver, y: 65, dragging: .tabs([fx.a])) == .noOp)
         // Top half of the row below the dragged one is the same slot.
         #expect(resolution(resolver, y: 75, dragging: .tabs([fx.a])) == .noOp)
-        // The end of the ephemeral list, dragging its last tab.
+        // The end of the list, dragging its last tab.
         #expect(resolution(resolver, y: 290, dragging: .tabs([fx.e2])) == .noOp)
         // An adjacent multi-selection dropped onto its own block.
         #expect(resolution(resolver, y: 75, dragging: .tabs([fx.a, fx.b])) == .noOp)
@@ -280,7 +286,8 @@ struct SidebarDropModelTests {
         // g1 peeks at 220–250.
         #expect(target(resolver, y: 225, dragging: .tabs([fx.e2])) == .insertBefore(fx.g1))
         #expect(target(resolver, y: 245, dragging: .tabs([fx.e2]), delta: 14) == .appendToFolder(fx.folderG))
-        #expect(target(resolver, y: 245, dragging: .tabs([fx.e2])) == .appendToPinned)
+        // No travel: loose, before the tab that follows the folder.
+        #expect(target(resolver, y: 245, dragging: .tabs([fx.e2])) == .insertBefore(fx.e1))
     }
 
     @Test func insertionLineCarriesTheTargetDepth() {
@@ -305,8 +312,8 @@ struct SidebarDropModelTests {
         #expect(target(resolver, y: 65, dragging: .folder(fx.folderG)) == .insertFolderBefore(fx.b))
         // The top quarter of F's row is the gap above it: before F.
         #expect(target(resolver, y: 103, dragging: .folder(fx.folderG)) == .insertFolderBefore(fx.folderF))
-        // Below every row with no rightward travel: the end of the zone.
-        #expect(target(resolver, y: 225, dragging: .folder(fx.folderF)) == .appendFolder)
+        // Below every row with no rightward travel: the end of the list.
+        #expect(target(resolver, y: 285, dragging: .folder(fx.folderF)) == .appendFolder)
     }
 
     @Test func folderDropOntoFolderRowNestsInside() {
@@ -338,12 +345,12 @@ struct SidebarDropModelTests {
         #expect(resolution(resolver, y: 225, dragging: .folder(fx.folderG)) == .noOp)
     }
 
-    @Test func folderDragIsRejectedFromTheEphemeralZone() {
+    @Test func folderDragsToTheEndOfTheList() {
         let fx = makeFixture()
         let resolver = makeResolver(fx, collapsed: [fx.folderG])
-        // Forbidden, unlike a no-op own slot.
-        #expect(resolution(resolver, y: 250, dragging: .folder(fx.folderF)) == .invalid)
-        #expect(resolution(resolver, y: 500, dragging: .folder(fx.folderF)) == .invalid)
+        // Under the last tab, however far: after everything.
+        #expect(target(resolver, y: 285, dragging: .folder(fx.folderF)) == .appendFolder)
+        #expect(target(resolver, y: 500, dragging: .folder(fx.folderF)) == .appendFolder)
     }
 
     @Test func uniformRowGapsResolveAmbiguityByDelta() {
@@ -353,8 +360,8 @@ struct SidebarDropModelTests {
         let rows = flattenSidebar(
             space: fx.space, collapsedFolderIDs: [fx.folderG], selection: nil, splitContainers: []
         )
-        let (frames, divider) = layout(rows, gap: 8)
-        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, dividerFrame: divider)
+        let (frames, listEnd) = layout(rows, gap: 8)
+        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
         // Layout: f2 192–222, G 230–260. Pointer in the 8pt gap at y=226.
         #expect(
             resolver.resolve(at: CGPoint(x: 120, y: 226), dragging: .tabs([fx.e2]), horizontalDelta: 14)
@@ -369,9 +376,9 @@ struct SidebarDropModelTests {
     // MARK: Nested folders
 
     // Nested fixture: loose A, folder P [p1, folder C [c1]] (expanded),
-    // folder Q [q1] (collapsed), ephemeral e1.
+    // folder Q [q1] (collapsed), loose e1.
     // Layout: A 40–70 (d0), P 70–100 (d0), p1 100–130 (d1), C 130–160 (d1),
-    // c1 160–190 (d2), Q 190–220 (d0), divider 220–237, e1 237–267.
+    // c1 160–190 (d2), Q 190–220 (d0), e1 220–250.
     private struct NestedFixture {
         let space: SidebarSpace
         let a: UUID, p1: UUID, c1: UUID, q1: UUID, e1: UUID
@@ -390,7 +397,7 @@ struct SidebarDropModelTests {
         let space = SidebarSpace(
             name: "Main",
             pinnedItems: [.tab(a), .folder(folderP), .folder(folderQ)],
-            ephemeralSessions: [e1]
+            tabs: [e1]
         )
         return NestedFixture(
             space: space,
@@ -406,8 +413,8 @@ struct SidebarDropModelTests {
             space: fixture.space, collapsedFolderIDs: collapsed, selection: selection,
             splitContainers: []
         )
-        let (frames, divider) = layout(rows)
-        return SidebarDropResolver(rows: rows, rowFrames: frames, dividerFrame: divider)
+        let (frames, listEnd) = layout(rows)
+        return SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
     }
 
     @Test func flattenWalksNestedFoldersDepthFirstWithRealDepths() {
@@ -522,11 +529,11 @@ struct SidebarDropModelTests {
         let space = SidebarSpace(
             name: "Main",
             pinnedItems: [.tab(a), .folder(folder), .tab(b)],
-            ephemeralSessions: [e1]
+            tabs: [e1]
         )
         let rows = flattenSidebar(space: space, collapsedFolderIDs: [], selection: nil, splitContainers: [])
-        let (frames, divider) = layout(rows)
-        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, dividerFrame: divider)
+        let (frames, listEnd) = layout(rows)
+        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
 
         // The gap after f1, before loose tab b: dragged rightward nests
         // into F, otherwise lands loosely before b.
@@ -568,18 +575,17 @@ struct SidebarDropModelTests {
         #expect(rows[2].splitContainerID == nil)
     }
 
-    @Test func flattenHoistsEphemeralSplitMembersAlike() {
+    @Test func flattenHoistsLooseSplitMembersAlike() {
         let m1 = TerminalSession(title: "m1", workingDirectory: "/tmp")
         let x = TerminalSession(title: "x", workingDirectory: "/tmp")
         let m2 = TerminalSession(title: "m2", workingDirectory: "/tmp")
-        let space = SidebarSpace(name: "Main", ephemeralSessions: [m1, x, m2])
+        let space = SidebarSpace(name: "Main", tabs: [m1, x, m2])
         let container = makeSplitContainer(m1.id, m2.id)
 
         let rows = flattenSidebar(
             space: space, collapsedFolderIDs: [], selection: nil, splitContainers: [container]
         )
         #expect(rows.map(\.id) == [m1.id, m2.id, x.id])
-        #expect(rows.allSatisfy { $0.zone == .ephemeral })
     }
 
     @Test func outsideTabOverASplitRunSnapsToTheRunBoundary() {
@@ -591,14 +597,14 @@ struct SidebarDropModelTests {
         let space = SidebarSpace(
             name: "Main",
             pinnedItems: [.tab(m1), .tab(m2), .tab(x)],
-            ephemeralSessions: [e1]
+            tabs: [e1]
         )
         let container = makeSplitContainer(m1.id, m2.id)
         let rows = flattenSidebar(
             space: space, collapsedFolderIDs: [], selection: nil, splitContainers: [container]
         )
-        let (frames, divider) = layout(rows)
-        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, dividerFrame: divider)
+        let (frames, listEnd) = layout(rows)
+        let resolver = SidebarDropResolver(rows: rows, rowFrames: frames, listEndFrame: listEnd)
 
         // The slot between the members would interleave an outsider into
         // the group: it snaps to the nearest run boundary instead. The run
@@ -650,11 +656,11 @@ struct SidebarDropModelTests {
         let data = try JSONEncoder().encode(legacy)
         let decoded = try JSONDecoder().decode(SidebarSpace.self, from: data)
 
-        // The old visual order — loose tabs above all folders — verbatim.
-        #expect(decoded.pinnedItems.map(\.id) == [loose.id, folder.id])
-        #expect(decoded.pinnedSessions.map(\.id) == [loose.id])
+        // The old visual order — loose tabs above all folders — verbatim,
+        // then what used to be the unpinned list, at the end of the one list.
+        #expect(decoded.pinnedItems.map(\.id) == [loose.id, folder.id, ephemeral.id])
+        #expect(decoded.pinnedSessions.map(\.id) == [loose.id, ephemeral.id])
         #expect(decoded.pinnedFolders.map(\.id) == [folder.id])
-        #expect(decoded.ephemeralSessions.map(\.id) == [ephemeral.id])
         #expect(decoded.lastSelection == loose.id)
     }
 
@@ -767,14 +773,13 @@ struct SidebarDropStoreApplyTests {
         let a = session("a"), f1 = session("f1"), e1 = session("e1")
         let folder = TerminalFolder(title: "F", sessions: [f1])
         let space = SidebarSpace(
-            name: "Main", pinnedFolders: [folder], pinnedSessions: [a], ephemeralSessions: [e1]
+            name: "Main", pinnedFolders: [folder], pinnedSessions: [a], tabs: [e1]
         )
         let store = TerminalSessionStore(spaces: [space], persistToDisk: false)
 
-        // Ephemeral tab pinned loose at the end of the pinned zone — after
-        // the folder, now that loose tabs and folders interleave.
-        store.applySidebarDrop(.tabs([e1.id]), target: .appendToPinned, inSpace: space.id)
-        #expect(store.spaces[0].pinnedItems.map(\.id) == [a.id, folder.id, e1.id])
+        // The first tab to the end of the list, after the folder and e1.
+        store.applySidebarDrop(.tabs([a.id]), target: .appendToEnd, inSpace: space.id)
+        #expect(store.spaces[0].pinnedItems.map(\.id) == [folder.id, e1.id, a.id])
 
         // Loose tab into a folder.
         store.applySidebarDrop(.tabs([a.id]), target: .intoFolder(folder.id), inSpace: space.id)
@@ -784,9 +789,9 @@ struct SidebarDropStoreApplyTests {
         store.applySidebarDrop(.tabs([a.id]), target: .insertBefore(f1.id), inSpace: space.id)
         #expect(store.spaces[0].pinnedFolders[0].sessions.map(\.id) == [a.id, f1.id])
 
-        // Folder tab unpinned to the ephemeral zone.
-        store.applySidebarDrop(.tabs([f1.id]), target: .appendToEphemeral, inSpace: space.id)
-        #expect(store.spaces[0].ephemeralSessions.map(\.id) == [f1.id])
+        // Out of the folder, to the end of the list.
+        store.applySidebarDrop(.tabs([f1.id]), target: .appendToEnd, inSpace: space.id)
+        #expect(store.spaces[0].pinnedItems.map(\.id) == [folder.id, e1.id, f1.id])
     }
 
     @Test func looseTabsInterleaveWithFolders() {
@@ -799,7 +804,7 @@ struct SidebarDropStoreApplyTests {
         #expect(store.spaces[0].pinnedItems.map(\.id) == [a.id, folder.id])
 
         // Loose tab moved below the folder.
-        store.applySidebarDrop(.tabs([a.id]), target: .appendToPinned, inSpace: space.id)
+        store.applySidebarDrop(.tabs([a.id]), target: .appendToEnd, inSpace: space.id)
         #expect(store.spaces[0].pinnedItems.map(\.id) == [folder.id, a.id])
 
         // And back above it, as a loose tab — not into the folder.

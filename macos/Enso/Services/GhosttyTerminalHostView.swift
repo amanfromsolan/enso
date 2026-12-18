@@ -1257,6 +1257,17 @@ struct PaneHeaderInk: Equatable {
 nonisolated enum PaneHeaderGlyph: Shape {
     case splitRight, splitDown, close, more, chevronDown
 
+    /// The drawn line icon the split and close controls wear, shared with
+    /// their ⌘K commands. The others are stroked from the path below.
+    var asset: String? {
+        switch self {
+        case .splitRight: "LineSplitRight16"
+        case .splitDown: "LineSplitDown16"
+        case .close: "LineClose16"
+        case .more, .chevronDown: nil
+        }
+    }
+
     func path(in rect: CGRect) -> Path {
         var path = Path()
         func line(_ points: [(CGFloat, CGFloat)]) {
@@ -1357,19 +1368,19 @@ private struct PaneHeaderControls: View {
         [
             PaneHeaderMenu.Item(
                 title: "Split Right",
-                symbol: "square.split.2x1",
+                image: NSImage(named: "LineSplitRight16"),
                 key: "d",
                 modifiers: .command
             ) { split(.horizontal) },
             PaneHeaderMenu.Item(
                 title: "Split Down",
-                symbol: "square.split.1x2",
+                image: NSImage(named: "LineSplitDown16"),
                 key: "d",
                 modifiers: [.command, .shift]
             ) { split(.vertical) },
             PaneHeaderMenu.Item(
                 title: "Close Pane",
-                symbol: "xmark",
+                image: NSImage(named: "LineClose16"),
                 key: "w",
                 modifiers: .command,
                 action: close
@@ -1443,7 +1454,9 @@ private struct PaneHeaderControlButton: View {
 
     @ViewBuilder
     private var mark: some View {
-        if glyph == .more {
+        if let asset = glyph.asset {
+            Image(asset).renderingMode(.template)
+        } else if glyph == .more {
             glyph.fill()
         } else {
             glyph.stroke(style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round))

@@ -271,7 +271,7 @@ nonisolated struct SpaceColourPreview: Equatable, Sendable {
     }
 }
 
-/// One swipeable sidebar page: its own pinned zone and ephemeral tabs.
+/// One swipeable sidebar page: one ordered list of tabs and folders.
 struct SidebarSpace: Identifiable, Hashable, Codable {
     enum Icon: Hashable, Codable {
         case dot
@@ -282,31 +282,39 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
     let id: UUID
     var name: String
     var icon: Icon
-    /// The pinned zone in exact visual order: loose tabs and folders in one
-    /// interleaved list.
+    /// Everything in the space, in exact visual order: loose tabs and
+    /// folders in one interleaved list. There is no second list of
+    /// "unpinned" tabs; the name is from when there was one, and stays for
+    /// the saved file's sake.
     var pinnedItems: [SidebarPinnedItem]
-    var ephemeralSessions: [TerminalSession]
     var lastSelection: TerminalSession.ID?
     /// The space's colour; `.none` (strength 0) for spaces saved before
     /// colours existed.
     var colour: SpaceColour
+    /// Folders put away, newest first, with all their subfolders and tabs.
+    /// Deliberately outside `sessions` and `allFolders`: nothing that lists,
+    /// counts or cycles tabs may see these. What must still know about them
+    /// (the agent records' cleanup, split layouts) asks `archivedSessions`.
+    var archivedFolders: [TerminalFolder]
 
     init(
         id: UUID = UUID(),
         name: String,
         icon: Icon = .dot,
         pinnedItems: [SidebarPinnedItem] = [],
-        ephemeralSessions: [TerminalSession] = [],
+        tabs: [TerminalSession] = [],
         lastSelection: TerminalSession.ID? = nil,
-        colour: SpaceColour = .none
+        colour: SpaceColour = .none,
+        archivedFolders: [TerminalFolder] = []
     ) {
         self.id = id
         self.name = name
         self.icon = icon
-        self.pinnedItems = pinnedItems
-        self.ephemeralSessions = ephemeralSessions
+        // `tabs` is shorthand for loose tabs after the items.
+        self.pinnedItems = pinnedItems + tabs.map(SidebarPinnedItem.tab)
         self.lastSelection = lastSelection
         self.colour = colour
+        self.archivedFolders = archivedFolders
     }
 
     /// Two-array convenience matching the pre-interleaving model: loose tabs
@@ -319,7 +327,7 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
         icon: Icon = .dot,
         pinnedFolders: [TerminalFolder],
         pinnedSessions: [TerminalSession] = [],
-        ephemeralSessions: [TerminalSession] = [],
+        tabs: [TerminalSession] = [],
         lastSelection: TerminalSession.ID? = nil
     ) {
         self.init(
@@ -328,7 +336,7 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
             icon: icon,
             pinnedItems: pinnedSessions.map(SidebarPinnedItem.tab)
                 + pinnedFolders.map(SidebarPinnedItem.folder),
-            ephemeralSessions: ephemeralSessions,
+            tabs: tabs,
             lastSelection: lastSelection
         )
     }
@@ -357,7 +365,12 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
     }
 
     var sessions: [TerminalSession] {
-        pinnedItems.allSessions + ephemeralSessions
+        pinnedItems.allSessions
+    }
+
+    /// Every tab inside an archived folder.
+    var archivedSessions: [TerminalSession] {
+        archivedFolders.flatMap(\.allSessions)
     }
 
     /// The pinned folder whose direct children include the given session,
@@ -389,6 +402,7 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, icon, pinnedItems, pinnedFolders, pinnedSessions, ephemeralSessions, lastSelection, colour
+        case archivedFolders
     }
 
     init(from decoder: Decoder) throws {
@@ -396,10 +410,11 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         icon = try container.decode(Icon.self, forKey: .icon)
-        ephemeralSessions = try container.decode([TerminalSession].self, forKey: .ephemeralSessions)
         lastSelection = try container.decodeIfPresent(TerminalSession.ID.self, forKey: .lastSelection)
         // Absent in files written before space colours: no colour.
         colour = (try? container.decodeIfPresent(SpaceColour.self, forKey: .colour)) ?? .none
+        // Absent in files written before folders could be archived.
+        archivedFolders = try container.decodeIfPresent([TerminalFolder].self, forKey: .archivedFolders) ?? []
         if let items = try container.decodeIfPresent([SidebarPinnedItem].self, forKey: .pinnedItems) {
             pinnedItems = items
         } else {
@@ -407,6 +422,10 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
             let sessions = try container.decodeIfPresent([TerminalSession].self, forKey: .pinnedSessions) ?? []
             pinnedItems = sessions.map(SidebarPinnedItem.tab) + folders.map(SidebarPinnedItem.folder)
         }
+        // Files from when unpinned tabs were a list of their own: they
+        // join the end of the one list, in the order they had.
+        let unpinned = try container.decodeIfPresent([TerminalSession].self, forKey: .ephemeralSessions) ?? []
+        pinnedItems += unpinned.map(SidebarPinnedItem.tab)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -420,9 +439,13 @@ struct SidebarSpace: Identifiable, Hashable, Codable {
         // regrouped above folders) instead of wiping the state file.
         try container.encode(pinnedFolders, forKey: .pinnedFolders)
         try container.encode(pinnedSessions, forKey: .pinnedSessions)
-        try container.encode(ephemeralSessions, forKey: .ephemeralSessions)
+        // Older builds require the key.
+        try container.encode([TerminalSession](), forKey: .ephemeralSessions)
         try container.encodeIfPresent(lastSelection, forKey: .lastSelection)
         try container.encode(colour, forKey: .colour)
+        if !archivedFolders.isEmpty {
+            try container.encode(archivedFolders, forKey: .archivedFolders)
+        }
     }
 }
 

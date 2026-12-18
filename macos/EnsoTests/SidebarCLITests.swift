@@ -11,7 +11,7 @@ struct SidebarCLITests {
 
     @Test func importsOnceAndKeepsUserPlacementOverReconnectAndNameReuse() throws {
         let local = TerminalSession(title: "Parent", workingDirectory: "/")
-        let cli = makeCLI([SidebarSpace(name: "Work", ephemeralSessions: [local]), SidebarSpace(name: "Other")])
+        let cli = makeCLI([SidebarSpace(name: "Work", tabs: [local]), SidebarSpace(name: "Other")])
         let parent = ["address": "t1", "name": local.serverTarget, "state": "live"]
         let child: [String: Any] = [
             "address": "t2", "name": "worker", "state": "live", "parent": "t1", "pid": 123,
@@ -33,8 +33,8 @@ struct SidebarCLITests {
         restored.events.handle(["params": ["terminals": [parent, child, anonymous]]])
         restored.events.handle(["params": ["type": "created", "terminal": "t2", "data": child]])
         #expect(restored.store.sessions.count == 3)
-        #expect(restored.store.spaces[0].pinnedSessions.first?.title == "Review")
-        #expect(restored.store.spaces[0].pinnedSessions.first?.id == job.id)
+        #expect(restored.store.spaces[0].pinnedSessions.last?.title == "Review")
+        #expect(restored.store.spaces[0].pinnedSessions.last?.id == job.id)
         restored.events.handle(["terminals": [parent, anonymous, ["address": "t2", "state": "finished"],
                                                ["address": "t4", "state": "live", "name": "worker"]]])
         #expect(restored.store.sessions.map(\.serverTarget) == [local.serverTarget, "t4", "t3"])
@@ -45,7 +45,7 @@ struct SidebarCLITests {
     @Test func moveBetweenSpacesRepairsSelectionAndPreservesNestedOrder() throws {
         let a = TerminalSession(title: "A", workingDirectory: "/")
         let b = TerminalSession(title: "B", workingDirectory: "/")
-        let cli = makeCLI([SidebarSpace(name: "One", ephemeralSessions: [a, b], lastSelection: a.id)])
+        let cli = makeCLI([SidebarSpace(name: "One", tabs: [a, b], lastSelection: a.id)])
         cli.store.multiSelection = [a.id, b.id]
         for args in [
             ["create", "space", "Two"], ["create", "folder", "Two", "Services"],
@@ -66,8 +66,10 @@ struct SidebarCLITests {
         let rows = try #require(cli.execute(["sidebar"], cwd: "/")["rows"] as? [[String: Any]])
         #expect(rows.compactMap { $0["name"] as? String } == ["One", "B", "Two", "Services", "Local", "A", "Web"])
         #expect(rows.last?["folder"] as? String == folder.id.uuidString)
+        // Still accepted, and changes nothing: there is one list.
         _ = try cli.execute(["unpin", "A"], cwd: "/")
-        #expect(cli.store.spaces.last?.ephemeralSessions.map(\.id) == [a.id])
+        #expect(folder.sessions.first?.id == a.id)
+        #expect(cli.store.spaces.last?.allFolders.last?.sessions.map(\.title) == ["A", "Web"])
         _ = try cli.execute(["close", "Web"], cwd: "/")
         #expect(cli.store.spaces.last?.sessions.map(\.id) == [a.id])
     }
@@ -75,7 +77,7 @@ struct SidebarCLITests {
     @Test func reorderRespectsSplitBoundaries() throws {
         let a = TerminalSession(title: "A", workingDirectory: "/")
         let b = TerminalSession(title: "B", workingDirectory: "/")
-        let cli = makeCLI([SidebarSpace(name: "Main", ephemeralSessions: [b, a], lastSelection: a.id)])
+        let cli = makeCLI([SidebarSpace(name: "Main", tabs: [b, a], lastSelection: a.id)])
         cli.store.splitSelection(direction: .horizontal)
         let sibling = try #require(cli.store.selection)
         _ = try cli.execute(["move", "B", "--after", "A"], cwd: "/")
@@ -106,7 +108,7 @@ struct SidebarCLITests {
     @Test func refusesAmbiguityAndInvalidMovesBeforeMutating() throws {
         let a = TerminalSession(title: "same", workingDirectory: "/")
         let b = TerminalSession(title: "same", workingDirectory: "/")
-        let space = SidebarSpace(name: "Main", ephemeralSessions: [a, b])
+        let space = SidebarSpace(name: "Main", tabs: [a, b])
         let cli = makeCLI([space])
         let before = cli.store.spaces
         for args in [["close", "same"], ["move", a.id.uuidString, "--space", "missing"],

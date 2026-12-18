@@ -108,7 +108,7 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     /// What the sidebar's list shows: the folder tree, or the flat list of
-    /// what's active. Picked in the top line's capsule; remembered across
+    /// what's active. Switched by the name line's filter; remembered across
     /// launches.
     @Published var sidebarViewMode: SidebarViewMode =
         UserDefaults.standard.string(forKey: "sidebarViewMode").flatMap(SidebarViewMode.init) ?? .folders {
@@ -138,7 +138,6 @@ final class TerminalSessionStore: ObservableObject {
         sidebarWidth = min(Self.maxSidebarWidth, max(Self.minSidebarWidth, width))
     }
 
-    private var expiryTimer: Timer?
     private let persistToDisk: Bool
 
     /// Set when the state file on disk was written by a build with a newer
@@ -212,7 +211,7 @@ final class TerminalSessionStore: ObservableObject {
         }
 
         if loaded.isEmpty {
-            loaded = [SidebarSpace(name: "Main", ephemeralSessions: [Self.makeSession()])]
+            loaded = [SidebarSpace(name: "Main", tabs: [Self.makeSession()])]
         }
 
         self.spaces = loaded
@@ -220,34 +219,18 @@ final class TerminalSessionStore: ObservableObject {
         self.splitContainers = loadedContainers
         // Deleted folders would otherwise haunt the set as dead UUIDs.
         self.collapsedFolderIDs = loadedCollapsed
-            .intersection(loaded.flatMap { $0.allFolders.map(\.id) })
+            .intersection(loaded.flatMap { space in
+                (space.allFolders + space.archivedFolders.flatMap { [$0] + $0.items.allFolders }).map(\.id)
+            })
         // A stale state file may reference tabs that no longer exist;
         // membership must only ever cover live sessions.
         pruneSplitContainerMembership()
 
-        // Selection lands BEFORE the expiry sweep, not after: the sweep
-        // exempts the selected tab, and an exemption evaluated while
-        // selection is still nil protects nothing — a restored ephemeral
-        // tab older than the TTL would be reaped out from under the very
-        // launch about to open it.
         landOnPopulatedSpace()
-        pruneExpiredEphemeralSessions()
-        // The sweep can empty the space the launch just landed in.
-        if activeSpace.sessions.isEmpty {
-            landOnPopulatedSpace()
-        }
 
         refreshTone()
 
         if persistToDisk {
-            let timer = Timer(timeInterval: 30 * 60, repeats: true) { [weak self] _ in
-                Task { @MainActor in
-                    self?.pruneExpiredEphemeralSessions()
-                }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            expiryTimer = timer
-
             lastWakeSettings = Self.wakeSettingsSnapshot()
             wakeSettingsObserver = NotificationCenter.default.addObserver(
                 forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -341,7 +324,7 @@ final class TerminalSessionStore: ObservableObject {
         var space = SidebarSpace(
             name: trimmed.isEmpty ? "Space \(spaces.count + 1)" : trimmed,
             icon: icon,
-            ephemeralSessions: [Self.makeSession()]
+            tabs: [Self.makeSession()]
         )
         space.colour = colour
         spaces.append(space)
@@ -429,6 +412,7 @@ final class TerminalSessionStore: ObservableObject {
     func deleteSpace(_ spaceID: SidebarSpace.ID) {
         guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
         let doomed = Set(spaces[index].sessions.map(\.id))
+        let archived = Set(spaces[index].archivedSessions.map(\.id))
         if !doomed.isEmpty {
             close(sessionIDs: doomed)
         }
@@ -436,6 +420,7 @@ final class TerminalSessionStore: ObservableObject {
         // since nothing guarantees the index survived the mutation.
         guard let index = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
         spaces.remove(at: index)
+        discardArchivedTabs(archived)
         // Containers whose members lived in the deleted space are gone too.
         pruneSplitContainerMembership()
         if activeSpaceID == spaceID {
@@ -457,13 +442,15 @@ final class TerminalSessionStore: ObservableObject {
         spaces.flatMap(\.sessions)
     }
 
+    /// Every tab that can still come back: the live ones and the archived.
+    /// For cleanup keyed on "which tabs exist", never for listing them.
+    var knownSessions: [TerminalSession] {
+        sessions + spaces.flatMap(\.archivedSessions)
+    }
+
     var selectedSession: TerminalSession? {
         guard let selection else { return nil }
         return sessions.first { $0.id == selection }
-    }
-
-    func isPinned(_ sessionID: TerminalSession.ID) -> Bool {
-        !spaces.contains { $0.ephemeralSessions.contains { $0.id == sessionID } }
     }
 
     /// The folder the selected tab is filed under, if any. New tabs inherit
@@ -475,11 +462,15 @@ final class TerminalSessionStore: ObservableObject {
 
     // MARK: - Creation
 
-    /// ⌘N and the command center default: new terminals join the active
-    /// tab's folder (#28) and continue in its working directory rather than
-    /// resetting to home. A loose tab keeps today's behavior — a new
-    /// top-level tab. The deliberate top-level door stays open via ⌥⌘N and
-    /// the sidebar's root-level "New Terminal".
+    /// ⌘N and the sidebar's New Terminal: a loose tab at the end of the
+    /// active space, whatever folder the selected tab is in, continuing in
+    /// the selected tab's working directory.
+    func createLooseSession() {
+        createSession(workingDirectory: selectedSession?.workingDirectory)
+    }
+
+    /// ⌥⌘N: joins the active tab's folder (#28) and continues in its
+    /// working directory. From a loose tab it makes another loose one.
     func createSessionInheritingWorkingDirectory() {
         if let folder = selectionFolder {
             createSession(inFolder: folder.id, workingDirectory: selectedSession?.workingDirectory)
@@ -492,7 +483,7 @@ final class TerminalSessionStore: ObservableObject {
         let targetID = spaceID ?? activeSpaceID
         let session = Self.makeSession(workingDirectory: workingDirectory, accentIndex: sessions.count)
         withSpace(targetID) { space in
-            space.ephemeralSessions.append(session)
+            space.pinnedItems.append(.tab(session))
         }
         // One atomic transition (or same-space selection landing): the new
         // tab is the final selection when the sweep is aimed.
@@ -524,14 +515,12 @@ final class TerminalSessionStore: ObservableObject {
     /// `enso run` already owns a PTY. `enso create tab` instead gets the
     /// same integrated shell as ⌘N, mounted even for a background tab.
     func addServerTab(_ tab: TerminalSession, in spaceID: UUID, folder: UUID? = nil,
-                      pinned: Bool = false, command: String? = nil) {
+                      command: String? = nil) {
         withSpace(spaceID) { space in
             if let folder {
                 space.modifyFolder(folder) { $0.items.append(.tab(tab)) }
-            } else if pinned {
-                space.pinnedItems.append(.tab(tab))
             } else {
-                space.ephemeralSessions.append(tab)
+                space.pinnedItems.append(.tab(tab))
             }
         }
         save()
@@ -548,8 +537,7 @@ final class TerminalSessionStore: ObservableObject {
     /// Palette "New Terminal in Current Folder": inherits the given working
     /// directory (the selected tab's cwd) and lands beside the selection —
     /// inside the same folder when the selected tab is filed under one,
-    /// otherwise immediately after it in its container (loose pinned or
-    /// ephemeral). A selected split pane counts as its whole group: the new
+    /// otherwise immediately after it among the loose tabs. A selected split pane counts as its whole group: the new
     /// tab lands after the container's LAST member, because inserting
     /// between members would break the adjacent run the sidebar (and the
     /// drop projection) renders the group as. Falls back to a loose append
@@ -577,10 +565,6 @@ final class TerminalSessionStore: ObservableObject {
                     }
                     folder.items.insert(.tab(session), at: index + 1)
                     revealFolderID = folder.id
-                    inserted = true
-                }
-                if !inserted, let index = spaces[spaceIndex].ephemeralSessions.firstIndex(where: { $0.id == anchorID }) {
-                    spaces[spaceIndex].ephemeralSessions.insert(session, at: index + 1)
                     inserted = true
                 }
             }
@@ -624,13 +608,133 @@ final class TerminalSessionStore: ObservableObject {
         }
     }
 
-    func createFolder(inSpace spaceID: SidebarSpace.ID? = nil) {
-        withSpace(spaceID ?? activeSpaceID) { space in
-            space.pinnedItems.append(
-                .folder(TerminalFolder(title: "Folder \(space.pinnedFolders.count + 1)"))
-            )
+    /// An empty folder at the top of the space, open and in view. Without a
+    /// title it's called New Folder and starts being named in the sidebar.
+    /// Nothing is made on disk, and the selected tab stays selected.
+    @discardableResult
+    func createFolder(inSpace spaceID: SidebarSpace.ID? = nil, title: String? = nil) -> TerminalFolder.ID {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let folder = TerminalFolder(title: trimmed.isEmpty ? "New Folder" : trimmed)
+        let targetID = spaceID ?? activeSpaceID
+        withSpace(targetID) { $0.pinnedItems.insert(.folder(folder), at: 0) }
+        showTop(ofSpace: targetID)
+        save()
+        if trimmed.isEmpty {
+            renameRequest = .folder(folder.id)
+        }
+        return folder.id
+    }
+
+    // MARK: - Archiving folders
+
+    /// Asks the space's page to scroll to its top; a new value each time.
+    struct SidebarTopRequest: Equatable {
+        let spaceID: SidebarSpace.ID
+        let id = UUID()
+    }
+
+    @Published private(set) var sidebarTopRequest: SidebarTopRequest?
+
+    /// What just landed at the top of the space must be seen there: the
+    /// sidebar shows, the filter turns off and the list scrolls up.
+    private func showTop(ofSpace spaceID: SidebarSpace.ID) {
+        if !isSidebarVisible { isSidebarVisible = true }
+        if sidebarViewMode != .folders { sidebarViewMode = .folders }
+        sidebarTopRequest = SidebarTopRequest(spaceID: spaceID)
+    }
+
+    /// Takes the folder, with its subfolders and tabs, out of everything
+    /// that shows tabs and puts it first in its space's archive. Its tabs go
+    /// to sleep, so their conversations resume when they're next opened. The
+    /// confirmation for a busy agent belongs to the caller.
+    func archiveFolder(_ folderID: TerminalFolder.ID) {
+        guard let spaceIndex = spaces.firstIndex(where: { $0.pinnedItems.firstFolder(folderID) != nil }),
+              let folder = spaces[spaceIndex].pinnedItems.firstFolder(folderID) else { return }
+        let ids = Set(folder.allSessions.map(\.id))
+
+        // Before the sleep, whose own handoff would go to the last used tab.
+        if let selection, ids.contains(selection) {
+            let next = activeSpace.sessions.first { !ids.contains($0.id) }?.id
+            setSelection(next, waking: false)
+            multiSelection = next.map { [$0] } ?? []
+        }
+        multiSelection.subtract(ids)
+        putToSleep(sessionIDs: ids)
+
+        // A split layout comes back with the folder, unless part of it stays.
+        for container in splitContainers {
+            let inside = ids.intersection(container.memberIDs)
+            if !inside.isEmpty, inside.count < container.memberIDs.count {
+                removeFromSplitContainers(inside)
+            }
+        }
+
+        guard var archived = spaces[spaceIndex].pinnedItems.removeFolder(folderID) else { return }
+        if archived.lastWorkingDirectory == nil {
+            archived.lastWorkingDirectory = archived.allSessions
+                .max { $0.lastActivity < $1.lastActivity }?.workingDirectory
+        }
+        spaces[spaceIndex].archivedFolders.insert(archived, at: 0)
+        if let last = spaces[spaceIndex].lastSelection, ids.contains(last) {
+            spaces[spaceIndex].lastSelection = nil
         }
         save()
+    }
+
+    /// Brings an archived folder back to the top of its space, open, with
+    /// everything that was in it. Its tabs stay asleep until they're opened.
+    func restoreFolder(_ folderID: TerminalFolder.ID) {
+        for index in spaces.indices {
+            guard let position = spaces[index].archivedFolders.firstIndex(where: { $0.id == folderID }) else { continue }
+            let folder = spaces[index].archivedFolders.remove(at: position)
+            spaces[index].pinnedItems.insert(.folder(folder), at: 0)
+            collapsedFolderIDs.remove(folderID)
+            showTop(ofSpace: spaces[index].id)
+            save()
+            return
+        }
+    }
+
+    /// A directory picked in Finder: the active space's folder for it comes
+    /// to the top, out of the archive if need be. Otherwise it gets a new
+    /// folder there, with a terminal opened in it.
+    func openFolder(forDirectory path: String) {
+        let wanted = Self.canonicalPath(path)
+        let matches = { (folder: TerminalFolder) in
+            folder.lastWorkingDirectory.map(Self.canonicalPath) == wanted
+        }
+        if let here = activeSpace.allFolders.first(where: matches) {
+            // A subfolder stays where it was filed; what holds it comes up.
+            guard let chain = activeSpace.pinnedItems.folderPath(to: here.id), let top = chain.first else { return }
+            withSpace(activeSpaceID) { space in
+                guard let folder = space.pinnedItems.removeFolder(top) else { return }
+                space.pinnedItems.insert(.folder(folder), at: 0)
+            }
+            collapsedFolderIDs.subtract(chain)
+            showTop(ofSpace: activeSpaceID)
+            save()
+        } else if let archived = activeSpace.archivedFolders.first(where: matches) {
+            restoreFolder(archived.id)
+        } else {
+            let folder = TerminalFolder(title: (path as NSString).lastPathComponent, lastWorkingDirectory: path)
+            withSpace(activeSpaceID) { $0.pinnedItems.insert(.folder(folder), at: 0) }
+            showTop(ofSpace: activeSpaceID)
+            createSession(inFolder: folder.id, workingDirectory: path)
+        }
+    }
+
+    private static func canonicalPath(_ path: String) -> String {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath).resolvingSymlinksInPath().path
+    }
+
+    /// Deleting a space ends its archive too. Its tabs have no terminals
+    /// left, so what goes is the saved conversations.
+    private func discardArchivedTabs(_ ids: Set<TerminalSession.ID>) {
+        guard !ids.isEmpty else { return }
+        ids.forEach { sleepStops[$0] = nil }
+        if persistToDisk, !stateFileIsReadOnly {
+            AgentSessionStore.shared.removeRecords(forTabs: ids)
+        }
     }
 
     /// Moves the given sessions into a new pinned folder in the given space.
@@ -800,9 +904,9 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     /// Inserts a session immediately after the anchor row, in whatever
-    /// collection (loose pinned, folder, ephemeral) the anchor lives — the
-    /// split sibling lands beside its source wherever that is. Falls back
-    /// to a loose ephemeral append if the anchor vanished mid-flight.
+    /// collection (loose or in a folder) the anchor lives — the split
+    /// sibling lands beside its source wherever that is. Falls back to a
+    /// loose tab at the end if the anchor vanished mid-flight.
     private func insertSession(_ session: TerminalSession, after anchorID: TerminalSession.ID) {
         for spaceIndex in spaces.indices {
             if let itemIndex = spaces[spaceIndex].pinnedItems.firstIndex(where: { $0.id == anchorID }) {
@@ -827,12 +931,8 @@ final class TerminalSessionStore: ObservableObject {
                 }
                 return
             }
-            if let index = spaces[spaceIndex].ephemeralSessions.firstIndex(where: { $0.id == anchorID }) {
-                spaces[spaceIndex].ephemeralSessions.insert(session, at: index + 1)
-                return
-            }
         }
-        withSpace(activeSpaceID) { $0.ephemeralSessions.append(session) }
+        withSpace(activeSpaceID) { $0.pinnedItems.append(.tab(session)) }
     }
 
     /// Removes the given tabs from any split trees they are panes of;
@@ -863,7 +963,7 @@ final class TerminalSessionStore: ObservableObject {
     /// files, whole-space deletion) and dissolves containers left with a
     /// single member.
     private func pruneSplitContainerMembership() {
-        let live = Set(sessions.map(\.id))
+        let live = Set(knownSessions.map(\.id))
         let stale = splitContainers
             .flatMap(\.memberIDs)
             .filter { !live.contains($0) }
@@ -894,20 +994,13 @@ final class TerminalSessionStore: ObservableObject {
         save()
     }
 
-    func pin(_ sessionIDs: Set<TerminalSession.ID>, inSpace spaceID: SidebarSpace.ID) {
+    /// Moves the tabs to the end of the space's list, as loose tabs: out
+    /// of a folder, or over from another space.
+    func moveToEnd(_ sessionIDs: Set<TerminalSession.ID>, ofSpace spaceID: SidebarSpace.ID) {
         let moved = removeSessions(with: sessionIDs)
         guard !moved.isEmpty else { return }
         withSpace(spaceID) { space in
             space.pinnedItems.append(contentsOf: moved.map(SidebarPinnedItem.tab))
-        }
-        save()
-    }
-
-    func unpin(_ sessionIDs: Set<TerminalSession.ID>, inSpace spaceID: SidebarSpace.ID) {
-        let moved = removeSessions(with: sessionIDs)
-        guard !moved.isEmpty else { return }
-        withSpace(spaceID) { space in
-            space.ephemeralSessions.append(contentsOf: moved)
         }
         save()
     }
@@ -927,7 +1020,7 @@ final class TerminalSessionStore: ObservableObject {
     }
 
     /// Reorders: moves sessions so they sit immediately before the target row,
-    /// in whatever container (loose pinned, folder, ephemeral) the target lives.
+    /// in whatever container (loose or in a folder) the target lives.
     func insert(_ sessionIDs: Set<TerminalSession.ID>, before targetID: TerminalSession.ID) {
         guard !sessionIDs.contains(targetID) else { return }
         // A drag that starts and ends inside one split group — the anchor
@@ -969,16 +1062,11 @@ final class TerminalSessionStore: ObservableObject {
                 save()
                 return
             }
-            if let index = spaces[spaceIndex].ephemeralSessions.firstIndex(where: { $0.id == anchorID }) {
-                spaces[spaceIndex].ephemeralSessions.insert(contentsOf: moved, at: index)
-                save()
-                return
-            }
         }
 
         // Target vanished mid-drag; don't lose the sessions.
         withSpace(activeSpaceID) { space in
-            space.ephemeralSessions.append(contentsOf: moved)
+            space.pinnedItems.append(contentsOf: moved.map(SidebarPinnedItem.tab))
         }
         save()
     }
@@ -999,7 +1087,7 @@ final class TerminalSessionStore: ObservableObject {
         }
         // Anchor vanished mid-drag; don't lose the sessions.
         withSpace(activeSpaceID) { space in
-            space.ephemeralSessions.append(contentsOf: moved)
+            space.pinnedItems.append(contentsOf: moved.map(SidebarPinnedItem.tab))
         }
         save()
     }
@@ -1017,8 +1105,6 @@ final class TerminalSessionStore: ObservableObject {
         for index in spaces.indices {
             // One depth-first pass over the pinned tree keeps display order.
             moved += Self.extractSessions(sessionIDs, from: &spaces[index].pinnedItems)
-            moved += spaces[index].ephemeralSessions.filter { sessionIDs.contains($0.id) }
-            spaces[index].ephemeralSessions.removeAll { sessionIDs.contains($0.id) }
         }
         // Leaving one's spot usually means leaving one's split: closes and
         // relocations (pin/unpin, drag to a new home, move to folder/space)
@@ -1068,10 +1154,10 @@ final class TerminalSessionStore: ObservableObject {
     // MARK: - Closing
 
     /// Whether the palette's close slot puts the selected tab to sleep
-    /// instead of closing it: pinned awake tabs get the two-step exit —
+    /// instead of closing it: awake tabs get the two-step exit —
     /// sleep first (which hands the workspace back to the previous tab),
     /// close the sleeping tab second — so the palette's one visible verb
-    /// can never silently destroy a pinned tab or the saved conversation a
+    /// can never silently destroy a tab or the saved conversation a
     /// sleep promised to keep. NOT a ⌘W predicate: ⌘W closes outright (it
     /// runs the close confirmation instead), so the palette drops the ⌘W
     /// caption whenever this is true. The palette reads this to title the
@@ -1079,7 +1165,7 @@ final class TerminalSessionStore: ObservableObject {
     var selectedTabSleepsInsteadOfClosing: Bool {
         guard let selection,
               let session = sessions.first(where: { $0.id == selection }) else { return false }
-        return isPinned(selection) && !session.isSleeping
+        return !session.isSleeping
     }
 
     /// The palette's close slot. The caller runs the matching confirmation
@@ -1183,7 +1269,7 @@ final class TerminalSessionStore: ObservableObject {
         return EnsoServer.stop(tab.serverTarget)
     }
 
-    /// Pinned tabs never die from their row affordance — they go to sleep:
+    /// Tabs never die from their row affordance — they go to sleep:
     /// the shell (and anything running in it) ends to free resources, but
     /// the tab keeps its row, its working directory, and — via
     /// AgentSessionStore — the agent conversation to resume on wake.
@@ -1276,8 +1362,6 @@ final class TerminalSessionStore: ObservableObject {
                 item.runningProcess = nil
                 item.sleepingFontSize = fontSize
                 item.status = .idle
-                // A sleeping tab is deliberately parked; the expiry clock
-                // (should it ever be unpinned) starts fresh, not pre-aged.
                 item.lastActivity = .now
             }
         }
@@ -1497,13 +1581,11 @@ final class TerminalSessionStore: ObservableObject {
             insert(Set(ids), before: anchor)
         case (.tabs(let ids), .insertLooseBefore(let folderID)):
             insertLoosePinned(Set(ids), beforeFolder: folderID)
-        case (.tabs(let ids), .appendToPinned):
-            pin(Set(ids), inSpace: spaceID)
+        case (.tabs(let ids), .appendToEnd):
+            moveToEnd(Set(ids), ofSpace: spaceID)
         case (.tabs(let ids), .appendToFolder(let folderID)),
              (.tabs(let ids), .intoFolder(let folderID)):
             move(Set(ids), toFolder: folderID)
-        case (.tabs(let ids), .appendToEphemeral):
-            unpin(Set(ids), inSpace: spaceID)
         case (.folder(let folderID), .insertFolderBefore(let anchor)):
             insertFolder(folderID, beforeItem: anchor)
         case (.folder(let folderID), .intoFolder(let targetID)),
@@ -2063,63 +2145,6 @@ final class TerminalSessionStore: ObservableObject {
         selection = flattened[index].id
     }
 
-    // MARK: - Ephemeral expiry
-
-    static let ephemeralTTLDefaultsKey = "ephemeralTTLHours"
-
-    func pruneExpiredEphemeralSessions() {
-        guard !expiredEphemeralSessions().isEmpty else { return }
-        guard persistToDisk else {
-            pruneExpiredEphemeralSessions(liveNames: [])
-            return
-        }
-        // At launch we haven't received the first event snapshot yet. Ask
-        // once per sweep, then recheck selection, age and mounts after I/O.
-        Task { [weak self] in
-            let liveNames = await EnsoServer.liveTerminalNames()
-            self?.pruneExpiredEphemeralSessions(liveNames: liveNames)
-        }
-    }
-
-    func pruneExpiredEphemeralSessions(liveNames: Set<String>?, now: Date = .now) {
-        guard let liveNames else { return }
-        let expired = expiredEphemeralSessions(now: now).filter {
-            !liveNames.contains($0.serverTarget)
-                && GhosttySurfaceManager.shared.existingView(for: $0.id) == nil
-                && (!persistToDisk || !AgentSessionStore.shared.hasPendingRestore(forTab: $0.id))
-        }
-        guard !expired.isEmpty else { return }
-        // Expiry is bookkeeping, never an instruction to kill a process.
-        removeTabs(Set(expired.map(\.id)), stopTerminals: false)
-    }
-
-    /// The unpinned tabs a sweep would close, and every exemption that
-    /// keeps one alive. Split out of the sweep so those exemptions can be
-    /// tested without waiting out a real day-long TTL — `now` is the only
-    /// reason this takes a parameter.
-    func expiredEphemeralSessions(now: Date = .now) -> [TerminalSession] {
-        // A launch that can't trust its view of state.json can't tell an
-        // expired tab from one it simply failed to read; reaping on that
-        // view would close tabs the newer build still owns.
-        guard !stateFileIsReadOnly else { return [] }
-        let hours = UserDefaults.standard.object(forKey: Self.ephemeralTTLDefaultsKey) as? Int ?? 24
-        guard hours > 0 else { return [] }
-        let cutoff = now.addingTimeInterval(-TimeInterval(hours) * 3600)
-        return spaces.flatMap(\.ephemeralSessions).filter {
-            // Sleeping tabs are deliberately parked, never expired: an
-            // unpinned sleeper quietly closing would delete the very
-            // conversation the sleep promised to keep.
-            guard !$0.isSleeping, $0.lastActivity < cutoff, $0.id != selection else { return false }
-            // Nor may the sweep dissolve a split the user is looking at.
-            // lastActivity only moves on selection and explicit activity,
-            // and an on-screen but unfocused pane never gets either — so
-            // by the clock alone a perfectly live dev server reads as
-            // abandoned. Membership of a split container is the honest
-            // signal that the tab is still on screen.
-            return splitContainer(containing: $0.id) == nil
-        }
-    }
-
     // MARK: - Selection recency
 
     /// The space's sessions in most-recently-used order; sessions never
@@ -2214,10 +2239,6 @@ final class TerminalSessionStore: ObservableObject {
             if Self.updateSession(id, in: &spaces[spaceIndex].pinnedItems, mutate: mutate) {
                 return
             }
-            if let index = spaces[spaceIndex].ephemeralSessions.firstIndex(where: { $0.id == id }) {
-                mutate(&spaces[spaceIndex].ephemeralSessions[index])
-                return
-            }
         }
     }
 
@@ -2255,7 +2276,13 @@ final class TerminalSessionStore: ObservableObject {
     /// carry no `version` key at all. Bump this only for a change the
     /// decoder above cannot absorb with an optional property; that is
     /// what the migration hook is for.
-    static let stateSchemaVersion = 1
+    ///
+    /// Version 2 adds archived folders. The decoder absorbs those, but an
+    /// older build would drop them, tabs and all, on its first save, so the
+    /// number makes it open the file read-only instead. Files are only
+    /// stamped 2 while something is archived (see `save`): without that,
+    /// going back to an older build stays harmless.
+    static let stateSchemaVersion = 2
 
     /// Internal rather than private so the schema handling can be tested
     /// without a real state file on disk.
@@ -2332,7 +2359,7 @@ final class TerminalSessionStore: ObservableObject {
                     name: "Main",
                     pinnedFolders: legacy.pinnedFolders,
                     pinnedSessions: legacy.pinnedSessions,
-                    ephemeralSessions: legacy.ephemeralSessions
+                    tabs: legacy.ephemeralSessions
                 )
             ])
         }
@@ -2348,12 +2375,16 @@ final class TerminalSessionStore: ObservableObject {
         return nil
     }
 
+    static func schemaVersion(for spaces: [SidebarSpace]) -> Int {
+        spaces.contains { !$0.archivedFolders.isEmpty } ? stateSchemaVersion : 1
+    }
+
     private func save() {
         guard persistToDisk, !stateFileIsReadOnly else { return }
         withSpace(activeSpaceID) { $0.lastSelection = selection }
         guard let data = try? JSONEncoder().encode(
             PersistedState(
-                version: Self.stateSchemaVersion, spaces: spaces, splitContainers: splitContainers,
+                version: Self.schemaVersion(for: spaces), spaces: spaces, splitContainers: splitContainers,
                 // Sorted so re-saves don't shuffle the file.
                 collapsedFolderIDs: collapsedFolderIDs.sorted { $0.uuidString < $1.uuidString }
             )
@@ -2381,14 +2412,14 @@ extension TerminalSessionStore {
                     pinnedSessions: [
                         TerminalSession(title: "scratch", workingDirectory: "~", accent: .orange)
                     ],
-                    ephemeralSessions: [
+                    tabs: [
                         TerminalSession(title: "Terminal", workingDirectory: "~", accent: .pink)
                     ]
                 ),
                 SidebarSpace(
                     name: "Play",
                     icon: .emoji("🎮"),
-                    ephemeralSessions: [
+                    tabs: [
                         TerminalSession(title: "games", workingDirectory: "~", accent: .violet)
                     ]
                 )

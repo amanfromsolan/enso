@@ -4,7 +4,7 @@ import Testing
 
 /// Folder working-directory memory (#25): a folder is, in practice, a
 /// project, so it must remember its last tab's cwd — surviving manual
-/// closes, ephemeral expiry, and app relaunch — and hand it to the next
+/// closes and app relaunch — and hand it to the next
 /// tab created inside it.
 @MainActor
 struct TerminalSessionStoreTests {
@@ -332,7 +332,7 @@ struct TerminalSessionStoreTests {
         let spaces = ["A", "B", "C"].map { name in
             SidebarSpace(
                 name: name,
-                ephemeralSessions: [TerminalSession(title: name, workingDirectory: "/tmp")]
+                tabs: [TerminalSession(title: name, workingDirectory: "/tmp")]
             )
         }
         return TerminalSessionStore(spaces: spaces, persistToDisk: false)
@@ -608,7 +608,7 @@ struct TerminalSessionStoreTests {
         )
         let store = TerminalSessionStore(
             spaces: [
-                SidebarSpace(name: "Home", ephemeralSessions: [homeTab], lastSelection: homeTab.id),
+                SidebarSpace(name: "Home", tabs: [homeTab], lastSelection: homeTab.id),
                 work,
                 parked,
             ],
@@ -868,61 +868,6 @@ struct TerminalSessionStoreTests {
         #expect(store.selection == selected.id)
     }
 
-    @Test func sleepingTabIsImmuneToEphemeralExpiry() throws {
-        let dir = try makeTempDirectory("expiry")
-        let defaults = UserDefaults.standard
-        let previousTTL = defaults.object(forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-        defaults.set(24, forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-        defer {
-            if let previousTTL {
-                defaults.set(previousTTL, forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-            } else {
-                defaults.removeObject(forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-            }
-        }
-
-        let stamp = Date.now.addingTimeInterval(-72 * 3600)
-        let current = TerminalSession(title: "current", workingDirectory: dir)
-        // An unpinned sleeper (slept, then unpinned or moved): parked on
-        // purpose, so the expiry sweep must never close it.
-        let sleeper = TerminalSession(
-            title: "sleeper", workingDirectory: dir, lastActivity: stamp, isSleeping: true
-        )
-        let stale = TerminalSession(title: "stale", workingDirectory: dir, lastActivity: stamp)
-        let store = TerminalSessionStore(
-            spaces: [SidebarSpace(
-                name: "Main",
-                ephemeralSessions: [current, sleeper, stale],
-                lastSelection: current.id
-            )],
-            persistToDisk: false
-        )
-
-        store.pruneExpiredEphemeralSessions()
-        #expect(store.sessions.contains { $0.id == sleeper.id })
-        #expect(!store.sessions.contains { $0.id == stale.id })
-    }
-
-    @Test func expiryRequiresConfirmedAbsenceEvenBeforeVisitingATab() throws {
-        let dir = try makeTempDirectory("server-expiry")
-        let current = TerminalSession(title: "current", workingDirectory: dir)
-        let running = TerminalSession(title: "running", workingDirectory: dir)
-        let gone = TerminalSession(title: "gone", workingDirectory: dir)
-        let store = TerminalSessionStore(spaces: [
-            SidebarSpace(name: "Main", ephemeralSessions: [current, running, gone], lastSelection: current.id)
-        ], persistToDisk: false)
-        let later = Date.now.addingTimeInterval(72 * 3600)
-        let defaults = UserDefaults.standard
-        let key = TerminalSessionStore.ephemeralTTLDefaultsKey
-        let previous = defaults.object(forKey: key)
-        defaults.set(24, forKey: key)
-        defer { defaults.set(previous, forKey: key) }
-        store.pruneExpiredEphemeralSessions(liveNames: nil, now: later)
-        #expect(store.sessions.count == 3)
-        store.pruneExpiredEphemeralSessions(liveNames: [EnsoServer.terminalName(for: running.id)], now: later)
-        #expect(store.sessions.map(\.id) == [current.id, running.id])
-    }
-
     @Test func immediateWakeWaitsForStopAndMountsOnce() async throws {
         let dir = try makeTempDirectory("pending-stop")
         let tab = TerminalSession(title: "agent", workingDirectory: dir)
@@ -975,15 +920,15 @@ struct TerminalSessionStoreTests {
         store.closeSelectedSession()
         #expect(!store.sessions.contains { $0.id == pinned.id })
 
-        // Unpinned tabs keep the one-step close.
-        let ephemeral = TerminalSession(title: "temp", workingDirectory: dir)
-        let ephemeralStore = TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", ephemeralSessions: [ephemeral])],
+        // A loose tab outside any folder gets the same two steps.
+        let loose = TerminalSession(title: "temp", workingDirectory: dir)
+        let looseStore = TerminalSessionStore(
+            spaces: [SidebarSpace(name: "Main", tabs: [loose])],
             persistToDisk: false
         )
-        #expect(!ephemeralStore.selectedTabSleepsInsteadOfClosing)
-        ephemeralStore.closeSelectedSession()
-        #expect(!ephemeralStore.sessions.contains { $0.id == ephemeral.id })
+        #expect(looseStore.selectedTabSleepsInsteadOfClosing)
+        looseStore.closeSelectedSession()
+        #expect(looseStore.sessions.first { $0.id == loose.id }?.isSleeping == true)
     }
 
     @Test func splittingASleepingTabWakesItFirst() throws {
@@ -1020,101 +965,6 @@ struct TerminalSessionStoreTests {
         #expect(store.eagerRestoreCandidates(mayRestore: { _ in true }, budget: .max).map(\.id) == [dormant.id])
     }
 
-    /// The TTL setting, restored after the test. Every expiry test needs
-    /// it pinned — the default is only a fallback.
-    private func withEphemeralTTL(_ hours: Int, _ body: () throws -> Void) rethrows {
-        let defaults = UserDefaults.standard
-        let previous = defaults.object(forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-        defaults.set(hours, forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-        defer {
-            if let previous {
-                defaults.set(previous, forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-            } else {
-                defaults.removeObject(forKey: TerminalSessionStore.ephemeralTTLDefaultsKey)
-            }
-        }
-        try body()
-    }
-
-    /// A pane that is on screen but unfocused never updates lastActivity —
-    /// output doesn't tick it and only selection touches it — so by the
-    /// clock alone a split's other half looks abandoned. Reaping it would
-    /// SIGHUP a live dev server and dissolve the split with no prompt.
-    @Test func visibleSplitPanesSurviveEphemeralExpiry() throws {
-        let dir = try makeTempDirectory("split-expiry")
-        let current = TerminalSession(title: "current", workingDirectory: dir)
-        let loose = TerminalSession(title: "loose", workingDirectory: dir)
-        let paneSource = TerminalSession(title: "pane", workingDirectory: dir)
-        let store = TerminalSessionStore(
-            spaces: [SidebarSpace(
-                name: "Main",
-                ephemeralSessions: [current, loose, paneSource],
-                lastSelection: current.id
-            )],
-            persistToDisk: false
-        )
-
-        store.setSelection(paneSource.id, waking: false)
-        store.splitSelection(direction: .horizontal)
-        let members = try #require(store.splitContainer(containing: paneSource.id)?.memberIDs)
-        #expect(members.count == 2)
-        store.setSelection(current.id, waking: false)
-
-        try withEphemeralTTL(24) {
-            // Two days on, with nothing touched: only the loose tab goes.
-            let expired = store.expiredEphemeralSessions(now: .now.addingTimeInterval(48 * 3600))
-            #expect(expired.map(\.id) == [loose.id])
-        }
-    }
-
-    /// The selection exemption is only real if selection has been restored
-    /// by the time the sweep runs. It used to run first, so a restored
-    /// ephemeral tab older than the TTL was reaped out from under the very
-    /// launch about to open it.
-    @Test func launchRestoresSelectionBeforeExpiringAnything() throws {
-        let dir = try makeTempDirectory("launch-expiry")
-        let stale = TerminalSession(
-            title: "stale",
-            workingDirectory: dir,
-            lastActivity: .now.addingTimeInterval(-72 * 3600)
-        )
-        try withEphemeralTTL(24) {
-            let store = TerminalSessionStore(
-                spaces: [SidebarSpace(
-                    name: "Main", ephemeralSessions: [stale], lastSelection: stale.id
-                )],
-                persistToDisk: false
-            )
-            #expect(store.sessions.map(\.id) == [stale.id])
-            #expect(store.selection == stale.id)
-        }
-    }
-
-    /// A launch that can't trust its view of state.json must not reap on
-    /// that view: the tabs it can see may be a fraction of the real set.
-    @Test func readOnlyLaunchNeverExpiresAnything() throws {
-        let dir = try makeTempDirectory("read-only-expiry")
-        let current = TerminalSession(title: "current", workingDirectory: dir)
-        let stale = TerminalSession(
-            title: "stale",
-            workingDirectory: dir,
-            lastActivity: .now.addingTimeInterval(-72 * 3600)
-        )
-        try withEphemeralTTL(24) {
-            let store = TerminalSessionStore(
-                spaces: [SidebarSpace(
-                    name: "Main", ephemeralSessions: [current, stale], lastSelection: current.id
-                )],
-                persistToDisk: false,
-                stateIsReadOnly: true
-            )
-            #expect(store.isStateReadOnly)
-            #expect(store.expiredEphemeralSessions(now: .now.addingTimeInterval(48 * 3600)).isEmpty)
-            store.pruneExpiredEphemeralSessions()
-            #expect(store.sessions.count == 2)
-        }
-    }
-
     /// Delete Space used to kill surfaces directly, skipping every piece of
     /// close's cleanup — records stranded, banners left pointing at tabs
     /// that no longer exist.
@@ -1123,9 +973,9 @@ struct TerminalSessionStoreTests {
         let kept = TerminalSession(title: "kept", workingDirectory: dir)
         let doomed = TerminalSession(title: "doomed", workingDirectory: dir)
         let alsoDoomed = TerminalSession(title: "also", workingDirectory: dir)
-        let other = SidebarSpace(name: "Other", ephemeralSessions: [doomed, alsoDoomed])
+        let other = SidebarSpace(name: "Other", tabs: [doomed, alsoDoomed])
         let store = TerminalSessionStore(
-            spaces: [SidebarSpace(name: "Main", ephemeralSessions: [kept]), other],
+            spaces: [SidebarSpace(name: "Main", tabs: [kept]), other],
             persistToDisk: false
         )
         var cleared: Set<TerminalSession.ID> = []
@@ -1320,7 +1170,7 @@ struct PersistedStateSchemaTests {
     private func space(_ name: String) -> SidebarSpace {
         SidebarSpace(
             name: name,
-            ephemeralSessions: [TerminalSession(title: "main", workingDirectory: "/tmp")]
+            tabs: [TerminalSession(title: "main", workingDirectory: "/tmp")]
         )
     }
 

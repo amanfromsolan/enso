@@ -417,7 +417,6 @@ private struct AppearanceSettings: View {
 }
 
 private struct TabsSettings: View {
-    @AppStorage(TerminalSessionStore.ephemeralTTLDefaultsKey) private var ephemeralTTLHours = 24
     @AppStorage(TabAutoNamer.enabledDefaultsKey) private var namingEnabled = true
     @AppStorage(TabAutoNamer.commandDefaultsKey) private var namingCommand = ""
     @AppStorage(AgentSessionStore.restoreEnabledDefaultsKey) private var resumeAgentSessions = true
@@ -468,18 +467,6 @@ private struct TabsSettings: View {
                 namingChoice = preset.name
             } else {
                 namingChoice = Self.customChoice
-            }
-        }
-
-        Section("Temporary tabs") {
-            Picker(selection: $ephemeralTTLHours) {
-                Text("12 hours").tag(12)
-                Text("24 hours").tag(24)
-                Text("48 hours").tag(48)
-                Text("Never").tag(0)
-            } label: {
-                Text("Close unpinned tabs after")
-                Text("Tabs with a live terminal won’t expire. Pin a tab to keep it after its terminal stops.")
             }
         }
 
@@ -550,7 +537,6 @@ private struct KeyboardSettings: View {
         Section("Tabs") {
             ShortcutRow("New tab", keys: ["⇧", "⌘", "T"])
             ShortcutRow("New folder", keys: ["⇧", "⌘", "N"])
-            ShortcutRow("Pin / unpin tab", keys: ["⇧", "⌘", "P"])
             ShortcutRow("Close tab", keys: ["⌘", "W"])
         }
 
