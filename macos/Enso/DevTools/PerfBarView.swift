@@ -46,8 +46,6 @@ struct PerfDock: View {
                 PerfMonitor.shared.setActive(controller.isVisible)
                 // No-op unless launched with -EnsoSwitchTest.
                 SpaceSwitchTest.shared.startFromLaunchArgumentsIfNeeded()
-                // No-op unless launched with -EnsoSwipeTuner YES.
-                SwipeTuner.shared.openFromLaunchArgumentIfNeeded()
             }
     }
 }

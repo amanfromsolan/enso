@@ -53,6 +53,36 @@ Enso is a native macOS terminal. Tabs show what's actually running in them, with
 | `⇧⌘[` / `⇧⌘]` | Previous / next tab |
 | `⌘,` | Settings |
 
+## Sidebar CLI
+
+Run `enso sidebar` inside Enso to list spaces, folders and tabs in sidebar order. Use a live terminal address like `t7`, a terminal name, a unique tab title, or the UUID from `enso sidebar --json`. The JSON includes sleeping tabs and the contents of collapsed folders.
+
+```sh
+enso create space Work
+enso create folder Work Services
+enso create tab Work API --folder Services -- bun dev
+enso create tab Work Logs --pin
+enso move Logs --after API
+enso rename Logs "API logs"
+enso show "API logs"
+```
+
+`enso create tab` opens an independent shell in the caller's directory. Add `--focus` to select it. Arguments after `--` are passed as individual words. Use `-- sh -c '…'` for a shell expression.
+
+`enso run --bg --name web bun dev` starts a server job. Enso adds the live terminal to its parent's space, or the active space if there is no parent. The tab goes away when the job finishes. By default a child job ends with its parent. Use `--no-parent` for an independent job.
+
+```sh
+enso pin web
+enso move web --space Work --folder Services
+enso move web --before API
+enso unpin web
+enso close web
+```
+
+`close` stops the program and removes the tab, even if pinned. `sleep` keeps the row and stops its program. `wake` opens a fresh shell and can resume saved agent conversations. It never replays an arbitrary job.
+
+Sidebar commands require the app to be open. From another terminal, use `~/.local/bin/enso --session enso-next sidebar` for Next or `--session enso` for stable. With one channel open, the CLI detects it automatically. Specify the session when starting background jobs with Enso closed, so it finds them on launch. See `enso sidebar --help` for all commands.
+
 ## Build from source
 
 Enso embeds [Ghostty](https://github.com/ghostty-org/ghostty)'s `GhosttyKit.xcframework`, which isn't vendored in this repo:
@@ -64,7 +94,7 @@ cd ../.. && ln -s ../references/ghostty/macos/GhosttyKit.xcframework macos/Ghost
 xcodebuild -project macos/Enso.xcodeproj -scheme Enso build
 ```
 
-`script/release.sh` cuts a signed, notarized DMG (needs a Developer ID certificate and a `notarytool` keychain profile).
+With the pinned `enso-server` repository alongside this checkout, `script/build_and_run.sh` embeds both the server and the sidebar CLI in the development app. `script/release.sh` cuts a signed, notarized DMG (needs a Developer ID certificate and a `notarytool` keychain profile).
 
 ## Credits
 

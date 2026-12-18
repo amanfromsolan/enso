@@ -23,6 +23,9 @@ final class QuitGuard {
     func consentsToTerminate() -> Bool {
         // Nothing to lose, nothing to confirm.
         guard let store, !store.sessions.isEmpty else { return true }
+        // Every tab's program keeps running in Enso Server: quitting ends
+        // nothing, so there is nothing to confirm.
+        guard !EnsoServer.quitEndsNothing else { return true }
         // No visible window means no place to anchor a confirmation — and it
         // covers logout/shutdown after windows close, where cancelling would
         // make macOS report that Enso interrupted shutdown.

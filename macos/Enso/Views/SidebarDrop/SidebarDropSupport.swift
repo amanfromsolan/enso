@@ -14,9 +14,9 @@ struct SidebarRowFrameKey: PreferenceKey {
     }
 }
 
-/// The pinned/ephemeral zone divider's frame; its midline splits the two
-/// zones for drop resolution.
-struct SidebarDividerFrameKey: PreferenceKey {
+/// The frame of the marker under the list's last row: where a drop lands
+/// in a list with no rows.
+struct SidebarListEndFrameKey: PreferenceKey {
     static let defaultValue: CGRect? = nil
 
     static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
@@ -85,8 +85,8 @@ final class SidebarScrollDriver {
 
     func updateAutoScroll(pointerViewportY: CGFloat) {
         guard let scrollView else { return stop() }
-        // The list runs under the bottom bar, whose controls take the drag
-        // themselves; the bottom zone sits above them, where the pointer can
+        // The list runs under the foot, which takes drags itself; the bottom
+        // zone sits above it, where the pointer can
         // actually reach it.
         let height = scrollView.contentView.bounds.height - SidebarChromeMetrics.footerHeight
         let zone = Self.edgeZone
@@ -99,6 +99,15 @@ final class SidebarScrollDriver {
         } else {
             stop()
         }
+    }
+
+    func scrollToTop() {
+        guard let scrollView, let document = scrollView.documentView, contentOffsetFromTop > 0 else { return }
+        let clip = scrollView.contentView
+        var origin = clip.bounds.origin
+        origin.y = document.isFlipped ? 0 : document.bounds.height - clip.bounds.height
+        clip.setBoundsOrigin(origin)
+        scrollView.reflectScrolledClipView(clip)
     }
 
     func stop() {

@@ -45,12 +45,23 @@ struct IconCatalog {
     /// re-partitions 1,870 entries on every render.
     let emojiByCategory: [String: [EmojiEntry]]
 
+    /// The drawn space icons, an outline and a filled drawing each. Nil if
+    /// the bundled catalog is unreadable, when the SF symbols stand in.
+    var spaceIcons: SpaceIconLibrary?
+
     static let shared = IconCatalog.load()
 
     /// Icons-grid tiles: the plain dot first (from the `circle.fill` stand-in
     /// entry, but persisting `.dot`), then every other curated symbol.
     var iconTiles: [IconTile] {
-        symbols.enumerated().map { index, entry in
+        if let spaceIcons {
+            return spaceIcons.icons.map { entry in
+                entry.id == spaceIcons.dot
+                    ? IconTile(id: "dot", icon: .dot, searchText: entry.searchText)
+                    : IconTile(id: entry.id, icon: .symbol(entry.id), searchText: entry.searchText)
+            }
+        }
+        return symbols.enumerated().map { index, entry in
             let text = ([entry.symbol] + entry.keywords)
                 .joined(separator: " ")
                 .lowercased()
@@ -67,7 +78,10 @@ struct IconCatalog {
     /// default; flags are excluded because a random country flag is rarely a
     /// meaningful space icon.
     var shuffleChoices: [SidebarSpace.Icon] {
-        symbols.dropFirst().map { SidebarSpace.Icon.symbol($0.symbol) }
+        let drawn = spaceIcons.map { library in
+            library.icons.filter { $0.id != library.dot }.map { SidebarSpace.Icon.symbol($0.id) }
+        }
+        return (drawn ?? symbols.dropFirst().map { SidebarSpace.Icon.symbol($0.symbol) })
             + emoji.filter { $0.category != "Flags" }.map { SidebarSpace.Icon.emoji($0.emoji) }
     }
 
@@ -83,7 +97,8 @@ struct IconCatalog {
             symbols: symbols,
             emoji: emoji,
             emojiCategories: categories,
-            emojiByCategory: Dictionary(grouping: emoji, by: \.category)
+            emojiByCategory: Dictionary(grouping: emoji, by: \.category),
+            spaceIcons: try? SpaceIconLibrary(bundle: bundle)
         )
     }
 
@@ -99,6 +114,25 @@ struct IconCatalog {
 
     /// Last-ditch symbols if the bundled JSON is ever unreadable — same shape
     /// as the file, first entry standing in for the dot.
+    /// The drawn icon a stored icon shows as: the dot's, or a symbol's after
+    /// its retired name is followed. Nil for an emoji or an unknown symbol.
+    func spaceIconEntry(for icon: SidebarSpace.Icon) -> SpaceIconLibrary.Entry? {
+        guard let spaceIcons else { return nil }
+        switch icon {
+        case .dot: return spaceIcons.entry(for: spaceIcons.dot)
+        case .symbol(let name): return spaceIcons.entry(for: name)
+        case .emoji: return nil
+        }
+    }
+
+    /// Whether two stored icons show as the same one, so an old space saved
+    /// under a retired name still matches its tile.
+    func showsSame(_ a: SidebarSpace.Icon, _ b: SidebarSpace.Icon) -> Bool {
+        if a == b { return true }
+        guard let first = spaceIconEntry(for: a), let second = spaceIconEntry(for: b) else { return false }
+        return first.id == second.id
+    }
+
     static let fallbackSymbols: [SymbolEntry] = [
         "circle.fill", "house.fill", "terminal", "hammer.fill",
         "folder.fill", "globe", "server.rack", "cpu",

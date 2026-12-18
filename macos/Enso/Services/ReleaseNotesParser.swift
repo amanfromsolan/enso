@@ -48,9 +48,8 @@ enum ReleaseNotesParser {
 
     /// Collects h2/h3 headings as section boundaries and li/p contents as
     /// items; text inside any other tag flows through untouched, so
-    /// inline markup like <b> flattens to its words. The exception is <a>,
-    /// which is rebuilt as a markdown-style "[label](url)" so the sheet
-    /// can render it tappable (see WhatsNewSheet's item rendering).
+    /// inline markup like <b> flattens to its words. Rebuild the two inline
+    /// forms the sheet understands: `code` and [label](url).
     private final class Collector: NSObject, XMLParserDelegate {
         var sections: [RawSection] = []
         private var buffer = ""
@@ -68,6 +67,8 @@ enum ReleaseNotesParser {
                 flushStrayText()
             case "br":
                 buffer += " "
+            case "code":
+                buffer += "`"
             case "a":
                 // Nested anchors collapse into the outer one.
                 if anchorHref == nil {
@@ -96,6 +97,8 @@ enum ReleaseNotesParser {
             case "p":
                 appendItem(.paragraph(collapsed(buffer)))
                 buffer = ""
+            case "code":
+                buffer += "`"
             case "a":
                 // The offset guard drops a stale anchor whose buffer was
                 // flushed mid-tag (malformed input) instead of mislinking.
@@ -153,9 +156,9 @@ enum ReleaseNotesParser {
         }
         let items = text
             .components(separatedBy: .newlines)
-            .map(collapsed)
+            .map { collapsed($0) }
             .filter { !$0.isEmpty }
-            .map(Item.bullet)
+            .map { Item.bullet($0) }
         return [(title: "", items: items)]
     }
 
@@ -173,6 +176,9 @@ enum ReleaseNotesParser {
     ]
 
     private static func collapsed(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Collapse HTML indentation, but preserve literal spaces in commands.
+        text.replacing(/`[^`]+`|\s+/) { match in
+            match.0.first == "`" ? match.0 : " "
+        }.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

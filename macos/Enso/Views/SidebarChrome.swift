@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The sidebar's floating chrome: the top line (space name + menu, the
-// Folders/Active capsule) and the bottom bar (the spaces pill, the + circle),
-// plus the one glass implementation all three controls share.
+// The sidebar's chrome: the name line (space name and its menu, then filter,
+// New Terminal and Add Folder) and the foot (the spaces' icons, and New Space
+// while the pointer is there). Plain line icons, nothing painted behind them.
 
 enum SidebarViewMode: String {
     case folders
@@ -12,126 +12,64 @@ enum SidebarViewMode: String {
 }
 
 /// Every number the chrome is laid out from, window-relative unless noted.
-/// The lights, the Folders/Active capsule and the terminal's top bar centre on
-/// y = 26; the space name has the line below.
+/// The lights, the sidebar button and the terminal's top bar centre on
+/// y = 26; the name line below them centres on y = 64.
 enum SidebarChromeMetrics {
-    /// The window's gutter, shared with the terminal card's inset.
-    static let edgeInset: CGFloat = 6
     /// Lines the space name up with the rows' content below it.
     static let nameLeading: CGFloat = 19
     /// The name's padding inside its hover shape, which lines up with the
     /// rows' selection shape: their same 9pt inset.
     static let namePadding: CGFloat = 9
     static let nameHeight: CGFloat = 28
-
-    /// First line: the capsule, on the lights' centre line (10 + 32 / 2 = 26).
-    static let modeCapsuleTop: CGFloat = 10
-    /// Second line: the space name, on the rows' 36pt rhythm.
-    static let nameRowTop: CGFloat = 46
+    static let nameRowTop: CGFloat = 48
     static let nameRowHeight: CGFloat = 32
-    /// Where the pager starts; also the height of the window-drag band.
-    static let topClearance: CGFloat = nameRowTop + nameRowHeight
+    /// The last button's trailing edge, in from the sidebar's.
+    static let nameRowTrailing: CGFloat = 10
+    static let buttonSize: CGFloat = 28
+    /// Where the pager starts, and the height of the window-drag band.
+    static let topClearance: CGFloat = 82
 
-    static let modeCapsuleHeight: CGFloat = 32
-    static let modeCellWidth: CGFloat = 36
-    static let modeCellHeight: CGFloat = 26
-    static let modeInset: CGFloat = 3
-
-    /// The bottom bar is as compact as the top capsule, so the two read as a
-    /// pair. The + circle is 2pt smaller: a circle reads larger than a
-    /// capsule of the same height.
-    static let pillHeight: CGFloat = 32
-    static let plusSize: CGFloat = 30
-    /// The bar's lift off the window's bottom edge; a touch more than the
-    /// gutter so it doesn't crowd the edge.
+    /// The foot's hover area, which the rows' clicks and drags stop above.
+    static let footerHeight: CGFloat = 40
+    static let footerRowHeight: CGFloat = 28
     static let footerBottomInset: CGFloat = 10
-    static let pillCellWidth: CGFloat = 36
-    static let pillCellHeight: CGFloat = 26
-    static let pillInset: CGFloat = 3
-    /// How far rows must clear to sit above the bottom bar.
-    static let footerHeight: CGFloat = edgeInset + pillHeight + footerBottomInset
+    /// The list's fade above the window's bottom edge: gone below the first,
+    /// whole above the second.
+    static let listFadeEnd: CGFloat = 32
+    static let listFadeStart: CGFloat = 48
 }
 
-// MARK: - Glass
+/// How the spaces' icons share the foot with New Space.
+struct SidebarFootLayout: Equatable {
+    static let plusSize: CGFloat = 24
+    static let plusTrailing: CGFloat = 12
+    /// New Space and its gutter, kept free on both sides so the centred
+    /// icons never move when it appears.
+    private static let plusRoom: CGFloat = 38
+    private static let edge: CGFloat = 6
 
-enum SidebarGlass {
-    /// DEBUG only: `ENSO_GLASS_FALLBACK=1` draws the pre-macOS 26 fallback
-    /// so it can be judged on a current machine.
-    static let forcesFallback: Bool = {
-        #if DEBUG
-        return ProcessInfo.processInfo.environment["ENSO_GLASS_FALLBACK"] == "1"
-        #else
-        return false
-        #endif
-    }()
+    let cell: CGFloat
+    let rowWidth: CGFloat
+    let contentWidth: CGFloat
+    /// The icons need the plus's room, so it sits a line higher.
+    let isPlusLifted: Bool
 
-    /// The thumbs' slide: unhurried, overshooting and settling like jelly.
-    static func thumbAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.4)
-    }
+    var overflows: Bool { contentWidth > rowWidth }
+    var plusBottom: CGFloat { isPlusLifted ? 36 : 12 }
 
-    /// How far a held thumb dips, and the soft, wobbly spring it dips and
-    /// recovers on.
-    static let pressedThumbScale: CGFloat = 0.88
-    static func pressAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.5)
-    }
-}
-
-/// The jelly in the thumb's slide: it stretches wide and thin as it sets
-/// off, then wobbles back to shape as it lands. Runs each time `trigger`
-/// changes; Reduce Motion leaves the thumb rigid.
-private struct JellyStretch<Trigger: Equatable>: ViewModifier {
-    let trigger: Trigger
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private struct Shape { var x: CGFloat = 1; var y: CGFloat = 1 }
-
-    func body(content: Content) -> some View {
-        if reduceMotion {
-            content
-        } else {
-            content.keyframeAnimator(initialValue: Shape(), trigger: trigger) { view, shape in
-                view.scaleEffect(x: shape.x, y: shape.y)
-            } keyframes: { _ in
-                KeyframeTrack(\.x) {
-                    CubicKeyframe(1.22, duration: 0.12)
-                    SpringKeyframe(1, duration: 0.6, spring: .init(duration: 0.5, bounce: 0.55))
-                }
-                KeyframeTrack(\.y) {
-                    CubicKeyframe(0.86, duration: 0.12)
-                    SpringKeyframe(1, duration: 0.6, spring: .init(duration: 0.5, bounce: 0.55))
-                }
-            }
-        }
-    }
-}
-
-/// The capsules' cells: the icon dips while held and springs back on release,
-/// and the press is reported so the capsule can dip its thumb along with it.
-struct SidebarPressStyle: ButtonStyle {
-    var onPressChange: (Bool) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.85 : 1)
-            .animation(SidebarGlass.pressAnimation(reduceMotion: reduceMotion), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, pressed in
-                onPressChange(pressed)
-            }
+    init(sidebarWidth: CGFloat, count: Int) {
+        let count = CGFloat(max(count, 1))
+        let beside = sidebarWidth - 2 * Self.plusRoom
+        // Even widths, so each icon stays on whole points.
+        cell = min(30, max(24, 2 * (beside / count / 2).rounded(.down)))
+        contentWidth = count * cell
+        isPlusLifted = contentWidth > beside
+        rowWidth = min(contentWidth, sidebarWidth - 2 * Self.edge)
     }
 }
 
 extension View {
-    /// The bases of the three controls. Below macOS 26 (or forced), a thin
-    /// material with a one-point ink rim.
-    func sidebarGlass<S: InsettableShape>(in shape: S) -> some View {
-        modifier(SidebarGlassBase(shape: shape))
-    }
-
-    /// The bases sit above scrolling content on their own terms; the system's
-    /// edge effect would add a second fade inside the pill.
+    /// The system's edge effect would add a second fade to the spaces' own.
     @ViewBuilder
     fileprivate func hidesScrollEdgeEffect() -> some View {
         if #available(macOS 26, *) {
@@ -140,13 +78,24 @@ extension View {
             self
         }
     }
+
+    /// The chrome buttons' keyboard focus ring, in place of the system's.
+    fileprivate func sidebarFocusRing(_ isFocused: Bool, cornerRadius: CGFloat = 7) -> some View {
+        focusEffectDisabled()
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
 }
 
-/// The sidebar's one "selected" look, shared by the active tab and the
-/// capsules' sliding thumbs: a near-solid, slightly translucent chip with a
+/// The sidebar's one "selected" look, worn by the active tab: a near-solid, slightly translucent chip with a
 /// hairline rim lit across its middle and fading toward both ends, over a
-/// soft wide shadow. Plain fills rather than system glass (no glass inside
-/// the glass capsules), so it draws the same on every macOS version.
+/// soft wide shadow. Plain fills rather than system glass, so it draws the
+/// same on every macOS version.
 struct RaisedChip<S: InsettableShape>: View {
     let shape: S
     @Environment(\.colorScheme) private var colorScheme
@@ -191,51 +140,6 @@ struct RaisedChip<S: InsettableShape>: View {
     }
 }
 
-/// The glass behind the capsules and the + circle. Light: regular glass
-/// with a faint dark tint, settling a step below the bright glass thumb.
-/// Dark: a deeper 10% tint, so the clear glass thumb lifts out of it.
-private struct SidebarGlassBase<S: InsettableShape>: ViewModifier {
-    let shape: S
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.spaceTone) private var tone
-
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *), !SidebarGlass.forcesFallback {
-            // A space's tone swaps the dark tint for its pale glass tone:
-            // still Liquid Glass, just tinted.
-            content.glassEffect(
-                .regular.tint(tone.color(Tone.glassTint, dark: colorScheme == .dark)),
-                in: shape
-            )
-        } else {
-            content
-                .background(shape.fill(.ultraThinMaterial).overlay(shape.fill(Tone.glassFill)))
-                .overlay(shape.strokeBorder(Tone.glassRim, lineWidth: 1).allowsHitTesting(false))
-        }
-    }
-}
-
-/// The sliding selection in both capsules: glass on glass on macOS 26+
-/// (regular in light, clear in dark), the raised chip before that
-/// or when glass is forced off.
-struct SidebarThumb: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.spaceTone) private var tone
-
-    var body: some View {
-        if #available(macOS 26, *), !SidebarGlass.forcesFallback {
-            let glass: Glass = colorScheme == .dark ? .clear : .regular
-            // Tinted with the space's chip tone, partly, so it stays glass.
-            Color.clear.glassEffect(
-                tone.isNeutral ? glass : glass.tint(tone.color(Tone.thumbTint, dark: colorScheme == .dark)),
-                in: Capsule()
-            )
-        } else {
-            RaisedChip(shape: Capsule())
-        }
-    }
-}
-
 private struct SidebarAttentionDot: View {
     var body: some View {
         Circle()
@@ -245,8 +149,7 @@ private struct SidebarAttentionDot: View {
     }
 }
 
-/// The inactive-window dim, for what sits on or beside the glass. It can't go
-/// on an ancestor of the glass: those effects flatten it.
+/// The inactive-window dim.
 private struct SidebarInactiveDim: ViewModifier {
     let isInactive: Bool
 
@@ -259,9 +162,9 @@ private struct SidebarInactiveDim: ViewModifier {
 
 // MARK: - Top line
 
-/// The sidebar's top two lines: the Folders/Active capsule across from the
-/// lights, then the active space's name with its menu. Only the controls take
-/// clicks; everything else falls through to the window-drag band underneath.
+/// The name line: the active space's name with its menu, then filter, New
+/// Terminal and Add Folder. Only the controls take clicks; everything else
+/// falls through to the window-drag band underneath.
 struct SidebarTopBar: View {
     @ObservedObject var store: TerminalSessionStore
     let isWindowInactive: Bool
@@ -269,88 +172,97 @@ struct SidebarTopBar: View {
     let onEditSpace: (SidebarSpace) -> Void
     let onCreateSpace: () -> Void
 
+    @ObservedObject private var addFolder = AddFolderCenter.shared
     @State private var menu = SidebarSpaceMenu()
     @State private var isHovered = false
     @State private var renamingSpaceID: SidebarSpace.ID?
     @State private var draftName = ""
     @FocusState private var nameFocused: Bool
+    @FocusState private var labelFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
+        HStack(spacing: 0) {
+            if renamingSpaceID != nil {
+                renameField
+                    .padding(.leading, SidebarChromeMetrics.namePadding)
+                    .padding(.trailing, 6)
+            } else {
+                nameLabel
                 Spacer(minLength: 0)
-                SidebarModeCapsule(store: store, isWindowInactive: isWindowInactive)
             }
-            .padding(.top, SidebarChromeMetrics.modeCapsuleTop)
-            .padding(.trailing, SidebarChromeMetrics.edgeInset)
-
-            HStack(spacing: 0) {
-                if renamingSpaceID != nil {
-                    renameField
-                        .padding(.leading, SidebarChromeMetrics.namePadding)
-                } else {
-                    nameLabel
-                        .layoutPriority(1)
-                    Spacer(minLength: 0)
-                }
-            }
-            .frame(height: SidebarChromeMetrics.nameRowHeight)
-            .padding(.leading, SidebarChromeMetrics.nameLeading - SidebarChromeMetrics.namePadding)
-            .padding(.trailing, SidebarChromeMetrics.edgeInset)
-            .padding(
-                .top,
-                SidebarChromeMetrics.nameRowTop
-                    - SidebarChromeMetrics.modeCapsuleTop
-                    - SidebarChromeMetrics.modeCapsuleHeight
-            )
+            buttons
         }
+        .frame(height: SidebarChromeMetrics.nameRowHeight)
+        .padding(.leading, SidebarChromeMetrics.nameLeading - SidebarChromeMetrics.namePadding)
+        .padding(.trailing, SidebarChromeMetrics.nameRowTrailing)
+        .padding(.top, SidebarChromeMetrics.nameRowTop)
         // A rename belongs to the space it started on; a swipe away ends it.
         .onChange(of: store.activeSpaceID) { _, _ in
             commitRename()
         }
     }
 
+    private var buttons: some View {
+        let isFiltering = store.sidebarViewMode == .active
+        return HStack(spacing: 0) {
+            SidebarLineButton(
+                icon: "Filter16",
+                help: isFiltering ? "Show all" : "Show active only",
+                isOn: isFiltering,
+                hasAttention: space.sessions.contains { $0.status == .attention }
+            ) {
+                store.sidebarViewMode = isFiltering ? .folders : .active
+            }
+            .accessibilityAddTraits(isFiltering ? .isSelected : [])
+
+            SidebarLineButton(icon: "TerminalPlus16", help: "New Terminal (⌘N)", label: "New Terminal") {
+                store.createLooseSession()
+            }
+
+            SidebarLineButton(icon: "FolderPlus16", help: "Add Folder…", isLit: addFolder.isOpen) {
+                addFolder.toggle()
+            }
+        }
+        .fixedSize()
+        .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
+    }
+
     private var space: SidebarSpace { store.activeSpace }
 
-    /// One button, name and chevron together: a click opens the menu right
-    /// away. Hovering shows the rows' rounded shape, in ink, so it darkens on
-    /// light and lightens on dark.
+    /// A click opens the space menu right away. Hovering shows the rows'
+    /// rounded shape, in ink, so it darkens on light and lightens on dark.
     private var nameLabel: some View {
         Button(action: openMenu) {
-            HStack(spacing: 4) {
-                Text(space.name)
-                    .font(PaletteFont.primary(.semibold))
-                    .tracking(PaletteFont.tracking)
-                    .foregroundStyle(Tone.text(0.92))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tone.text(isHovered ? 0.9 : 0.65))
-                    .frame(width: 14)
-            }
-            .padding(.leading, SidebarChromeMetrics.namePadding)
-            .padding(.trailing, 5)
-            .frame(height: SidebarChromeMetrics.nameHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(Tone.ink(isHovered ? 0.08 : 0))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 7))
+            Text(space.name)
+                .font(Self.nameFont)
+                .foregroundStyle(Tone.text(0.95))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, SidebarChromeMetrics.namePadding)
+                .frame(height: SidebarChromeMetrics.nameHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(Tone.ink(isHovered ? 0.08 : 0))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
+        .focused($labelFocused)
+        .sidebarFocusRing(labelFocused)
         .background(SidebarSpaceMenuAnchor(menu: menu))
         .onHover { isHovered = $0 }
         .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
+        .help("Space menu")
         .accessibilityLabel(space.name)
         .accessibilityHint("Opens the space menu")
     }
 
+    private static let nameFont = Font.system(size: 15, weight: .semibold)
+
     private var renameField: some View {
         TextField("", text: $draftName)
             .textFieldStyle(.plain)
-            .font(PaletteFont.primary(.semibold))
+            .font(Self.nameFont)
             .foregroundStyle(Tone.text(1))
             .focused($nameFocused)
             .onSubmit {
@@ -434,7 +346,7 @@ struct SidebarTopBar: View {
 }
 
 /// The space menu as a real NSMenu popped from the label: SwiftUI's `Menu`
-/// styles impose their own label metrics. Same shape as PaneOverflowMenu.
+/// styles impose their own label metrics. Same shape as PaneHeaderMenu.
 @MainActor
 final class SidebarSpaceMenu {
     enum Entry {
@@ -529,81 +441,59 @@ private struct SidebarSpaceMenuAnchor: NSViewRepresentable {
     }
 }
 
-/// The Folders/Active capsule: two icon-only cells under a sliding thumb.
-private struct SidebarModeCapsule: View {
-    @ObservedObject var store: TerminalSessionStore
-    let isWindowInactive: Bool
+/// One of the name line's icons: a 16pt line drawing in a 28pt square.
+private struct SidebarLineButton: View {
+    let icon: String
+    let help: String
+    var label: String?
+    /// Switched on (the filter): full ink over a wash, the same drawing.
+    var isOn = false
+    /// Showing something of its own (the open popover): held in its hover.
+    var isLit = false
+    var hasAttention = false
+    let action: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// A cell is held down; the thumb dips with it.
-    @State private var isPressing = false
-
-    private var thumbX: CGFloat {
-        SidebarChromeMetrics.modeInset
-            + (store.sidebarViewMode == .folders ? 0 : SidebarChromeMetrics.modeCellWidth)
-    }
-
-    private var activeHasAttention: Bool {
-        store.activeSpace.sessions.contains { $0.status == .attention }
-    }
+    @State private var isHovered = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Color.clear.sidebarGlass(in: Capsule())
-
-            SidebarThumb()
-                .frame(width: SidebarChromeMetrics.modeCellWidth, height: SidebarChromeMetrics.modeCellHeight)
-                .scaleEffect(isPressing && !reduceMotion ? SidebarGlass.pressedThumbScale : 1)
-                .animation(SidebarGlass.pressAnimation(reduceMotion: reduceMotion), value: isPressing)
-                .modifier(JellyStretch(trigger: store.sidebarViewMode))
-                .offset(x: thumbX)
-                .animation(SidebarGlass.thumbAnimation(reduceMotion: reduceMotion), value: store.sidebarViewMode)
-                .allowsHitTesting(false)
-
-            HStack(spacing: 0) {
-                cell(.folders, symbol: "folder", name: "Folders", hasAttention: false)
-                cell(.active, symbol: "line.3.horizontal.decrease", name: "Active", hasAttention: activeHasAttention)
-            }
-            .padding(.horizontal, SidebarChromeMetrics.modeInset)
-            .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
-        }
-        .frame(
-            width: SidebarChromeMetrics.modeCellWidth * 2 + SidebarChromeMetrics.modeInset * 2,
-            height: SidebarChromeMetrics.modeCapsuleHeight
-        )
-    }
-
-    private func cell(_ mode: SidebarViewMode, symbol: String, name: String, hasAttention: Bool) -> some View {
-        let isSelected = store.sidebarViewMode == mode
-        return Button {
-            store.sidebarViewMode = mode
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Tone.text(isSelected ? 0.95 : 0.7))
-                // This glyph's ink sits half a point low; the folder's doesn't.
-                .offset(y: mode == .active ? -0.5 : 0)
-                .frame(width: SidebarChromeMetrics.modeCellWidth, height: SidebarChromeMetrics.modeCellHeight)
+        Button(action: action) {
+            Image(icon)
+                .renderingMode(.template)
+                .foregroundStyle(Tone.text(isOn || isLit || isHovered ? 0.95 : 0.75))
+                .frame(width: SidebarChromeMetrics.buttonSize, height: SidebarChromeMetrics.buttonSize)
                 .overlay {
                     if hasAttention {
                         SidebarAttentionDot().offset(x: 9, y: -7)
                     }
                 }
-                .contentShape(Rectangle())
         }
-        .buttonStyle(SidebarPressStyle { isPressing = $0 })
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .buttonStyle(WashStyle(wash: isOn ? 0.12 : isLit || isHovered ? 0.06 : 0))
+        .focused($isFocused)
+        .sidebarFocusRing(isFocused)
+        .onHover { isHovered = $0 }
+        .help(help)
+        .accessibilityLabel(label ?? help)
+        .accessibilityValue(hasAttention ? "Needs attention" : "")
+    }
+
+    private struct WashStyle: ButtonStyle {
+        let wash: Double
+
+        func makeBody(configuration: Configuration) -> some View {
+            let shape = RoundedRectangle(cornerRadius: 7)
+            configuration.label
+                .background(shape.fill(Tone.ink(wash + (configuration.isPressed ? 0.06 : 0))))
+                .contentShape(shape)
+        }
     }
 }
 
-// MARK: - Bottom bar
+// MARK: - Foot
 
-/// The spaces pill and the + circle, same height and centred as one group. The
-/// pill grows with its spaces until the gaps left, between and right are equal,
-/// then scrolls inside. An overlay on the sidebar, so rows scroll under the
-/// glass.
+/// The spaces' icons, centred, with New Space at the trailing edge while the
+/// pointer is over the foot or the keyboard is in it. An overlay on the
+/// sidebar; the list fades out above it.
 struct SidebarFooter: View {
     @ObservedObject var store: TerminalSessionStore
     let isWindowInactive: Bool
@@ -611,44 +501,66 @@ struct SidebarFooter: View {
     let onEdit: (SidebarSpace) -> Void
     let onCreate: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+    @State private var isPlusHovered = false
+    @State private var hasSpaceFocus = false
+    @FocusState private var isPlusFocused: Bool
+
+    private var showsPlus: Bool { isHovered || isPlusHovered || hasSpaceFocus || isPlusFocused }
 
     var body: some View {
-        HStack(spacing: SidebarChromeMetrics.edgeInset) {
-            SpacePill(
-                store: store,
-                isWindowInactive: isWindowInactive,
-                onSelect: onSelect,
-                onEdit: onEdit
-            )
-
-            Button(action: onCreate) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Tone.text(0.85))
-                    .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
-                    .frame(width: SidebarChromeMetrics.plusSize, height: SidebarChromeMetrics.plusSize)
-                    .contentShape(Circle())
+        let layout = SidebarFootLayout(sidebarWidth: store.sidebarWidth, count: store.spaces.count)
+        ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                Color.clear.contentShape(Rectangle())
+                SpaceIcons(
+                    store: store,
+                    layout: layout,
+                    hasFocus: $hasSpaceFocus,
+                    onSelect: onSelect,
+                    onEdit: onEdit
+                )
+                .padding(.bottom, SidebarChromeMetrics.footerBottomInset)
             }
-            .buttonStyle(.plain)
-            // Not interactive glass: that stretches toward the pointer, and
-            // this has to stay a true circle.
-            .sidebarGlass(in: Circle())
-            .frame(width: SidebarChromeMetrics.plusSize, height: SidebarChromeMetrics.plusSize)
-            .help("New Space (or swipe past the last space)")
-            .accessibilityLabel("New Space")
+            .frame(height: SidebarChromeMetrics.footerHeight)
+            .onHover { isHovered = $0 }
+
+            newSpace
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, SidebarFootLayout.plusTrailing)
+                .padding(.bottom, layout.plusBottom)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, SidebarChromeMetrics.footerBottomInset)
+        .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
+    }
+
+    private var newSpace: some View {
+        Button(action: onCreate) {
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Tone.text(isPlusHovered ? 0.9 : 0.55))
+                .frame(width: SidebarFootLayout.plusSize, height: SidebarFootLayout.plusSize)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Tone.ink(isPlusHovered ? 0.06 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($isPlusFocused)
+        .sidebarFocusRing(isPlusFocused, cornerRadius: 4)
+        .onHover { isPlusHovered = $0 }
+        .help("New Space (or swipe past the last space)")
+        .accessibilityLabel("New Space")
+        .opacity(showsPlus ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: showsPlus)
     }
 }
 
-/// One cell per space inside a glass capsule. Three layers, because a mask or
-/// clip on an ancestor of glass breaks it: the base and the thumb stay
-/// unmasked, and only the scrolling icons on top carry the soft edges. When
-/// the spaces fit, nothing scrolls and the offset stays at zero.
-private struct SpacePill: View {
+/// One cell per space. When they don't fit they scroll sideways, with soft
+/// ends and the current space kept in view. Spaces reorder by dragging, and
+/// a tab or folder dropped on one moves there.
+private struct SpaceIcons: View {
     @ObservedObject var store: TerminalSessionStore
-    let isWindowInactive: Bool
+    let layout: SidebarFootLayout
+    @Binding var hasFocus: Bool
     let onSelect: (SidebarSpace.ID) -> Void
     let onEdit: (SidebarSpace) -> Void
 
@@ -656,37 +568,23 @@ private struct SpacePill: View {
 
     /// Written only while the icons actually scroll.
     @State private var scrollOffset: CGFloat = 0
-    /// A cell is held down; the thumb dips with it.
-    @State private var isPressing = false
+    @State private var hoveredID: SidebarSpace.ID?
+    @FocusState private var focusedID: SidebarSpace.ID?
     /// The insertion index a hovered space drag would commit to, or nil when
     /// nothing droppable is hovered (including the dragged cell's own slot).
     @State private var dropIndex: Int?
-    /// When a drag near a faded end last scrolled a step.
+    /// The space a hovered tab or folder drag would move to.
+    @State private var dropSpaceID: SidebarSpace.ID?
+    /// When a drag near an end last scrolled a step.
     @State private var lastDragStep: CFTimeInterval = 0
 
-    private static let cell = SidebarChromeMetrics.pillCellWidth
-    private static let inset = SidebarChromeMetrics.pillInset
-    private static let fadeLength: CGFloat = 14
+    private static let fadeLength: CGFloat = 4
+    private static let dragStepZone: CGFloat = 14
     private static let dragStepInterval: CFTimeInterval = 0.35
 
-    private var contentWidth: CGFloat {
-        CGFloat(store.spaces.count) * Self.cell + Self.inset * 2
-    }
-
-    /// What's left of the sidebar beside the + circle and the three insets.
-    private var maxWidth: CGFloat {
-        store.sidebarWidth
-            - SidebarChromeMetrics.edgeInset * 3
-            - SidebarChromeMetrics.plusSize
-    }
-
-    private var width: CGFloat { min(contentWidth, maxWidth) }
-    private var overflows: Bool { contentWidth > maxWidth }
-    private var maxOffset: CGFloat { max(0, contentWidth - width) }
-
-    private var activeIndex: Int {
-        store.spaces.firstIndex { $0.id == store.activeSpaceID } ?? 0
-    }
+    private var width: CGFloat { layout.rowWidth }
+    private var overflows: Bool { layout.overflows }
+    private var maxOffset: CGFloat { max(0, layout.contentWidth - width) }
 
     private var fadesLeading: Bool { overflows && scrollOffset > 0.5 }
     private var fadesTrailing: Bool { overflows && scrollOffset < maxOffset - 0.5 }
@@ -694,64 +592,39 @@ private struct SpacePill: View {
     var body: some View {
         ScrollViewReader { proxy in
             ZStack(alignment: .leading) {
-                Color.clear.sidebarGlass(in: Capsule())
-
-                thumb
-
                 icons
                     .mask(fadeMask)
-                    .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
-
                 scrolledOutAttention
-                    .modifier(SidebarInactiveDim(isInactive: isWindowInactive))
-
                 dropIndicator
             }
-            .frame(width: width, height: SidebarChromeMetrics.pillHeight)
-            .contentShape(Capsule())
+            .frame(width: width, height: SidebarChromeMetrics.footerRowHeight)
+            .contentShape(Rectangle())
             .onDrop(of: [.text], delegate: SidebarSpaceDropDelegate(
                 onUpdate: { handleDragUpdate(at: $0, proxy: proxy) },
-                onExited: { dropIndex = nil },
+                onExited: { clearDropFeedback() },
                 onPerform: { performDrop($0) }
             ))
             .onChange(of: store.activeSpaceID) { _, _ in
-                reveal(proxy, animated: true)
+                reveal(store.activeSpaceID, proxy, animated: true)
             }
             .onChange(of: overflows) { _, _ in
-                reveal(proxy, animated: false)
+                reveal(store.activeSpaceID, proxy, animated: false)
+            }
+            .onChange(of: focusedID) { _, focused in
+                hasFocus = focused != nil
+                if let focused { reveal(focused, proxy, animated: true) }
             }
             .onAppear {
                 // The scroll view has no size to scroll within until the
                 // pass after this one.
                 DispatchQueue.main.async {
-                    reveal(proxy, animated: false)
+                    reveal(store.activeSpaceID, proxy, animated: false)
                 }
             }
         }
     }
 
     // MARK: Layers
-
-    /// Two offsets on purpose: the spring owns the index, and the scroll
-    /// offset and edge clamp apply on top without disturbing it. The thumb
-    /// fades as its place leaves the capsule and is held inside the capsule's
-    /// edge meanwhile, because glass can't be clipped.
-    private var thumb: some View {
-        let rest = Self.inset + CGFloat(activeIndex) * Self.cell
-        let scrolled = rest - scrollOffset
-        let clamped = min(max(scrolled, Self.inset), width - Self.inset - Self.cell)
-        let opacity = max(0, 1 - abs(clamped - scrolled) / 12)
-        return SidebarThumb()
-            .frame(width: Self.cell, height: SidebarChromeMetrics.pillCellHeight)
-            .scaleEffect(isPressing && !reduceMotion ? SidebarGlass.pressedThumbScale : 1)
-            .animation(SidebarGlass.pressAnimation(reduceMotion: reduceMotion), value: isPressing)
-            .modifier(JellyStretch(trigger: activeIndex))
-            .offset(x: rest)
-            .animation(SidebarGlass.thumbAnimation(reduceMotion: reduceMotion), value: activeIndex)
-            .offset(x: clamped - rest)
-            .opacity(opacity)
-            .allowsHitTesting(false)
-    }
 
     private var icons: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -761,11 +634,10 @@ private struct SpacePill: View {
                         .id(space.id)
                 }
             }
-            .padding(.horizontal, Self.inset)
-            .frame(height: SidebarChromeMetrics.pillHeight)
+            .frame(height: SidebarChromeMetrics.footerRowHeight)
             // Keyed to the order, not wrapped around the store mutation: the
             // reorder must stay un-animated store-wide (see performDrop), so
-            // only the pill slides its cells.
+            // only the foot slides its cells.
             .animation(.spring(duration: 0.32, bounce: 0.12), value: store.spaces.map(\.id))
         }
         .scrollDisabled(!overflows)
@@ -782,23 +654,41 @@ private struct SpacePill: View {
         let spaceIndex = store.spaces.firstIndex(where: { $0.id == space.id })
         let isActive = store.activeSpaceID == space.id
         let hasAttention = space.sessions.contains { $0.status == .attention }
+        let isDropTarget = dropSpaceID == space.id
         return Button {
             onSelect(space.id)
         } label: {
-            // Neutral ink in the current space's tone, never the cell's own
-            // colour: dark when active, faded otherwise.
-            SpaceIndicatorIcon(icon: space.icon, isActive: isActive, size: 18)
-                .frame(width: Self.cell, height: SidebarChromeMetrics.pillCellHeight)
-                .overlay {
-                    if hasAttention {
-                        SidebarAttentionDot().offset(x: 9, y: -7)
-                    }
+            SpaceFootMark(
+                space: space,
+                isCurrent: isActive,
+                isLit: isDropTarget || hoveredID == space.id || focusedID == space.id
+            )
+            .frame(width: layout.cell, height: SidebarChromeMetrics.footerRowHeight)
+            .background {
+                if isDropTarget {
+                    RoundedRectangle(cornerRadius: 7).fill(Tone.accent(0.22))
                 }
-                .contentShape(Capsule())
+            }
+            .overlay {
+                if hasAttention {
+                    SidebarAttentionDot().offset(x: 9, y: -7)
+                }
+            }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(SidebarPressStyle { isPressing = $0 })
+        .buttonStyle(SpacePressStyle())
+        .focused($focusedID, equals: space.id)
+        .sidebarFocusRing(focusedID == space.id)
+        .onHover { hovering in
+            if hovering {
+                hoveredID = space.id
+            } else if hoveredID == space.id {
+                hoveredID = nil
+            }
+        }
         .help(space.name)
-        .accessibilityLabel(space.name)
+        .accessibilityLabel(hasAttention ? "\(space.name), needs attention" : space.name)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .contextMenu {
             Button("New Terminal in This Space", systemImage: "plus") {
                 store.createSession(inSpace: space.id)
@@ -829,7 +719,7 @@ private struct SpacePill: View {
             store.activeSidebarDrag = payload
             return NSItemProvider(object: payload.stringValue as NSString)
         } preview: {
-            SpaceIndicatorIcon(icon: space.icon, isActive: true, size: 18)
+            SpaceIndicatorIcon(icon: space.icon, isActive: true, size: 18, surface: .sidebar(isCurrent: isActive))
                 .frame(width: 24, height: 24)
         }
     }
@@ -850,39 +740,37 @@ private struct SpacePill: View {
     }
 
     /// Attention mustn't vanish with the cell that carries it: a space
-    /// scrolled out wears its dot on the capsule's edge instead.
+    /// scrolled out wears its dot on the row's edge instead.
     @ViewBuilder
     private var scrolledOutAttention: some View {
         if overflows {
             let centres = store.spaces.enumerated().compactMap { index, space -> CGFloat? in
                 guard space.sessions.contains(where: { $0.status == .attention }) else { return nil }
-                return Self.inset + (CGFloat(index) + 0.5) * Self.cell - scrollOffset
+                return (CGFloat(index) + 0.5) * layout.cell - scrollOffset
             }
             ZStack {
                 if centres.contains(where: { $0 < 0 }) {
                     SidebarAttentionDot()
-                        .padding(.leading, 6)
+                        .padding(.leading, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if centres.contains(where: { $0 > width }) {
                     SidebarAttentionDot()
-                        .padding(.trailing, 6)
+                        .padding(.trailing, 4)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
+            .offset(y: -7)
             .allowsHitTesting(false)
         }
     }
 
     /// The insertion indicator: a short vertical line on the seam between
-    /// cells, the pill's rotation of the sidebar's drop line. Static on purpose.
+    /// cells, the sidebar's drop line turned upright. Static on purpose.
     @ViewBuilder
     private var dropIndicator: some View {
         if let dropIndex {
-            let x = min(
-                max(Self.inset + CGFloat(dropIndex) * Self.cell - scrollOffset, Self.inset),
-                width - Self.inset
-            )
+            let x = min(max(CGFloat(dropIndex) * layout.cell - scrollOffset, 1), width - 1)
             RoundedRectangle(cornerRadius: 1)
                 .fill(Tone.accent())
                 .frame(width: 2, height: 16)
@@ -891,11 +779,10 @@ private struct SpacePill: View {
         }
     }
 
-    // MARK: Keeping the active space in view
+    // MARK: Keeping a space in view
 
-    private func reveal(_ proxy: ScrollViewProxy, animated: Bool) {
+    private func reveal(_ id: SidebarSpace.ID, _ proxy: ScrollViewProxy, animated: Bool) {
         guard overflows else { return }
-        let id = store.activeSpaceID
         if animated, !reduceMotion {
             withAnimation(.spring(duration: 0.14, bounce: 0)) {
                 proxy.scrollTo(id, anchor: .center)
@@ -905,43 +792,61 @@ private struct SpacePill: View {
         }
     }
 
-    // MARK: Reordering
+    // MARK: Drops
 
-    /// How many cells sit with their midpoint left of the pointer.
-    private func insertionIndex(at x: CGFloat) -> Int {
-        let raw = ((x + scrollOffset - Self.inset) / Self.cell).rounded()
-        return min(max(Int(raw), 0), store.spaces.count)
+    private func clearDropFeedback() {
+        dropIndex = nil
+        dropSpaceID = nil
     }
 
     private func handleDragUpdate(at location: CGPoint, proxy: ScrollViewProxy) -> Bool {
-        guard case .space(let draggedID) = store.activeSidebarDrag else {
-            dropIndex = nil
+        clearDropFeedback()
+        switch store.activeSidebarDrag {
+        case .space(let draggedID):
+            stepScrollIfAtEdge(location.x, proxy: proxy)
+            // How many cells sit with their midpoint left of the pointer.
+            let raw = ((location.x + scrollOffset) / layout.cell).rounded()
+            let index = min(max(Int(raw), 0), store.spaces.count)
+            // The dragged cell's own slot: a drop would change nothing, so
+            // show nothing — but it isn't a forbidden position either.
+            if let from = store.spaces.firstIndex(where: { $0.id == draggedID }),
+               index == from || index == from + 1 {
+                return true
+            }
+            dropIndex = index
+            return true
+        case .tabs(let ids):
+            stepScrollIfAtEdge(location.x, proxy: proxy)
+            return aim(at: location.x) { space in
+                !ids.allSatisfy { id in space.sessions.contains { $0.id == id } }
+            }
+        case .folder(let folderID):
+            stepScrollIfAtEdge(location.x, proxy: proxy)
+            return aim(at: location.x) { $0.pinnedItems.firstFolder(folderID) == nil }
+        case nil:
             return false
         }
-        stepScrollIfAtEdge(location.x, proxy: proxy)
-        let index = insertionIndex(at: location.x)
-        // The dragged cell's own slot: a drop would change nothing, so show
-        // nothing — but it isn't a forbidden position either.
-        if let from = store.spaces.firstIndex(where: { $0.id == draggedID }),
-           index == from || index == from + 1 {
-            dropIndex = nil
-        } else {
-            dropIndex = index
-        }
+    }
+
+    /// Targets the space under the pointer, if dropping there moves anything.
+    private func aim(at x: CGFloat, accepts: (SidebarSpace) -> Bool) -> Bool {
+        let index = Int(((x + scrollOffset) / layout.cell).rounded(.down))
+        guard store.spaces.indices.contains(index), accepts(store.spaces[index]) else { return false }
+        dropSpaceID = store.spaces[index].id
         return true
     }
 
-    /// A drag resting on a faded end brings the next cell in, one at a time.
+    /// A drag resting on an end brings the next cell in, one at a time.
     private func stepScrollIfAtEdge(_ x: CGFloat, proxy: ScrollViewProxy) {
         guard overflows else { return }
         let now = CACurrentMediaTime()
         guard now - lastDragStep >= Self.dragStepInterval else { return }
         let target: (index: Int, anchor: UnitPoint)
-        if x < Self.fadeLength, fadesLeading {
-            let firstWhole = Int(((scrollOffset - Self.inset) / Self.cell).rounded(.up))
+        if x < Self.dragStepZone, fadesLeading {
+            let firstWhole = Int((scrollOffset / layout.cell).rounded(.up))
             target = (firstWhole - 1, .leading)
-        } else if x > width - Self.fadeLength, fadesTrailing {
-            let lastWhole = Int(((scrollOffset + width - Self.inset) / Self.cell).rounded(.down)) - 1
+        } else if x > width - Self.dragStepZone, fadesTrailing {
+            let lastWhole = Int(((scrollOffset + width) / layout.cell).rounded(.down)) - 1
             target = (lastWhole + 1, .trailing)
         } else {
             return
@@ -955,12 +860,12 @@ private struct SpacePill: View {
 
     private func performDrop(_ info: DropInfo) -> Bool {
         let index = dropIndex
-        dropIndex = nil
+        let target = dropSpaceID
+        clearDropFeedback()
+        // The own-slot release reports handled even though it's a no-op:
+        // returning false would fly the drag image back to its origin.
+        guard index != nil || target != nil else { return true }
         store.activeSidebarDrag = nil
-        // Only space drags get past dropUpdated, so even the no-op own-slot
-        // release reports handled: returning false would fly the drag image
-        // back to its origin.
-        guard let index else { return true }
         let providers = info.itemProviders(for: [.text])
         guard !providers.isEmpty else { return true }
         Task { @MainActor in
@@ -970,14 +875,73 @@ private struct SpacePill: View {
                     items.append(item)
                 }
             }
-            guard case .space(let spaceID) = SidebarDragPayload.decode(items: items) else { return }
-            // No withAnimation: the pager derives its offset from the active
-            // space's index, so an animated reorder sweeps neighboring space
-            // pages through the tab list above the pill. Un-animated, the
-            // offset jumps while the same page stays on screen — invisible —
-            // and the pill's keyed animation slides the cells on its own.
-            store.moveSpace(spaceID, toIndex: index)
+            switch SidebarDragPayload.decode(items: items) {
+            case .space(let spaceID):
+                // No withAnimation: the pager derives its offset from the
+                // active space's index, so an animated reorder sweeps
+                // neighboring space pages through the tab list above.
+                // Un-animated, the offset jumps while the same page stays on
+                // screen — invisible — and the keyed animation slides the
+                // cells on its own.
+                if let index { store.moveSpace(spaceID, toIndex: index) }
+            case .tabs(let ids):
+                // The same move as the rows' Move to Space.
+                guard let target else { return }
+                store.moveToEnd(Set(ids), ofSpace: target)
+                store.finishSidebarMove()
+            case .folder(let folderID):
+                guard let target else { return }
+                store.moveFolder(folderID, toSpace: target)
+                // The drag collapsed it; the page it left won't reopen it.
+                store.restoreFolderExpansionAfterDrag(folderID)
+                store.finishSidebarMove()
+            case nil:
+                break
+            }
         }
         return true
+    }
+}
+
+/// A space's mark in the foot: the current one in full ink, the others faint
+/// until pointed at, when they take their own space's colour. Two drawings
+/// that crossfade, because a tone style resolves per frame and can't animate.
+private struct SpaceFootMark: View {
+    let space: SidebarSpace
+    let isCurrent: Bool
+    let isLit: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var strong: AnyShapeStyle {
+        if isCurrent { return AnyShapeStyle(Tone.text(0.95)) }
+        return space.colour.isNone ? AnyShapeStyle(Tone.text(0.82)) : AnyShapeStyle(SpaceCellStyle(colour: space.colour))
+    }
+
+    private var isEmoji: Bool {
+        if case .emoji = space.icon { return true }
+        return false
+    }
+
+    var body: some View {
+        let shown = isCurrent || isLit
+        ZStack {
+            SpaceIndicatorIcon(icon: space.icon, isActive: false, surface: .sidebar(isCurrent: isCurrent), ink: AnyShapeStyle(Tone.text(0.4)))
+                // Only an emoji has colours of its own to take away.
+                .saturation(isEmoji ? 0 : 1)
+                .opacity(shown ? 0 : 1)
+            SpaceIndicatorIcon(icon: space.icon, isActive: true, surface: .sidebar(isCurrent: isCurrent), ink: strong)
+                .opacity(shown ? 1 : 0)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: shown)
+    }
+}
+
+private struct SpacePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.88 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

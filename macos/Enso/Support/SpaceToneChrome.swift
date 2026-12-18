@@ -184,6 +184,8 @@ nonisolated struct ToneStyle: ShapeStyle, Hashable {
     /// Multiplies the token's own alpha when tinted, per appearance.
     var lightAlpha: Double = 1
     var darkAlpha: Double = 1
+    /// How far the tinted colour goes toward a grey of its own luminance.
+    var desaturation: Double = 0
 
     init(neutral: ToneNeutral, role: ToneRole, alpha: Double = 1) {
         self.neutral = neutral
@@ -202,6 +204,12 @@ nonisolated struct ToneStyle: ShapeStyle, Hashable {
     func toned(in p: SpaceTonePalette, dark: Bool) -> ToneRGB {
         var c = role.rgb(in: p)
         c.a *= dark ? darkAlpha : lightAlpha
+        if desaturation > 0 {
+            let grey = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+            c.r += (grey - c.r) * desaturation
+            c.g += (grey - c.g) * desaturation
+            c.b += (grey - c.b) * desaturation
+        }
         return c
     }
 
@@ -230,8 +238,15 @@ nonisolated enum Tone {
         ToneStyle(neutral: .ink(opacity), role: .glyph)
     }
 
-    /// An ink-drawn mark that should read as text when tinted (the pill's
-    /// dot icon).
+    /// The line folders: the glyph colour, half as saturated.
+    static let folder: ToneStyle = {
+        var style = glyph(0.6)
+        style.desaturation = 0.5
+        return style
+    }()
+
+    /// An ink-drawn mark that should read as text when tinted (a
+    /// space's dot icon).
     static func inkMark(_ opacity: Double) -> ToneStyle {
         ToneStyle(neutral: .ink(opacity), role: .textStep(opacity))
     }
@@ -256,19 +271,10 @@ nonisolated enum Tone {
     static let chipShadowFar = ToneStyle(
         neutral: .black(light: 0.13, dark: 0.22), role: .shadow, lightAlpha: 0.15, darkAlpha: 0.3
     )
-
-    /// The glass bases' tint.
-    static let glassTint = ToneStyle(neutral: .black(light: 0.05, dark: 0.1), role: .glass)
-    /// The pre-glass fallback's rim.
-    static let glassRim = ToneStyle(neutral: .ink(0.1), role: .glassRim)
-    /// The pre-glass fallback's tinted layer over the material.
-    static let glassFill = ToneStyle(neutral: .clear, role: .glass)
-    /// The Liquid Glass thumbs' tint. Kept partial so they stay glass.
-    static let thumbTint = ToneStyle(neutral: .clear, role: .chip, alpha: 0.6)
 }
 
-/// Another space's own colour, for its icon in the pill while it isn't the
-/// active one. Not tied to the active tone.
+/// Another space's own colour, for its icon in the sidebar's foot while
+/// it's pointed at. Not tied to the active tone.
 nonisolated struct SpaceCellStyle: ShapeStyle, Hashable {
     let colour: SpaceColour
 
@@ -385,20 +391,18 @@ extension View {
     }
 }
 
-/// The sidebar ground and the gutter: the tonal surface laid over the frost
-/// under the sidebar, the deeper gutter step everywhere else (around the
-/// terminal card). Draws nothing for an uncoloured space.
+/// The tonal surface laid over the frost, under the sidebar and around the
+/// terminal card alike. One tone on purpose: a deeper step around the card
+/// met the sidebar in a hard line at the card's corner, and read as a
+/// clipped shadow. Draws nothing for an uncoloured space.
 struct SpaceToneGround: View {
-    var sidebarWidth: CGFloat
     @Environment(\.spaceTone) private var tone
 
     var body: some View {
         if !tone.isNeutral {
-            HStack(spacing: 0) {
-                Rectangle().fill(Tone.surface).frame(width: sidebarWidth)
-                Rectangle().fill(Tone.gutter)
-            }
-            .allowsHitTesting(false)
+            Rectangle()
+                .fill(Tone.surface)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -442,8 +446,7 @@ enum TerminalTint {
 
     #if ENSO_DEVTOOLS
     /// Dev tuning: a multiplier on the tint's opacity, read from the
-    /// `EnsoTerminalTintScale` default (a launch argument works too) and set
-    /// live from the Swipe Tuner panel's Tint slider.
+    /// `EnsoTerminalTintScale` default (a launch argument works too).
     static let scaleDefaultsKey = "EnsoTerminalTintScale"
     static let scaleRange: ClosedRange<Double> = 0...4
     static let scaleDidChange = Notification.Name("EnsoTerminalTintScaleDidChange")

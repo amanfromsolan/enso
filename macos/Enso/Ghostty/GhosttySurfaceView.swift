@@ -12,6 +12,10 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     var onTitleChange: ((String) -> Void)?
     var onPwdChange: ((String) -> Void)?
     var onSurfaceClose: (() -> Void)?
+    /// The surface's command ended. Unset, that closes the tab.
+    var onChildExited: (() -> Void)?
+    /// Takes ctrl+\ instead of the surface, where the attach would eat it.
+    var onDetachChord: (() -> Void)?
     /// Fired when the surface becomes first responder — clicking a pane in
     /// a split layout syncs the sidebar selection to that pane's tab.
     var onFocusGained: (() -> Void)?
@@ -63,6 +67,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         workingDirectory: String,
         environmentVariables: [String: String] = [:],
         initialInput: String? = nil,
+        command: String? = nil,
         fontSize: Float? = nil
     ) {
         // Non-zero initial frame so the renderer never sees empty bounds.
@@ -72,6 +77,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
             workingDirectory: workingDirectory,
             environmentVariables: environmentVariables,
             initialInput: initialInput,
+            command: command,
             fontSize: fontSize
         )
     }
@@ -94,6 +100,7 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         workingDirectory: String,
         environmentVariables: [String: String],
         initialInput: String?,
+        command: String?,
         fontSize: Float?
     ) {
         GhosttyRuntime.shared.ensureStarted()
@@ -132,6 +139,11 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
             config.initial_input = cString(initialInput)
         }
 
+        if let command, !command.isEmpty {
+            // Runs in place of the login shell (an `enso attach` to the tab's server terminal).
+            config.command = cString(command)
+        }
+
         var envVars = environmentVariables
             .sorted { $0.key < $1.key }
             .map { ghostty_env_var_s(key: cString($0.key), value: cString($0.value)) }
@@ -168,6 +180,10 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     /// Frees the surface (terminating the shell). The view must not receive
     /// further input afterwards; the manager drops it immediately.
     func shutdown() {
+        // An exit queued before sleep may arrive after a replacement
+        // surface is mounted. It no longer owns the tab.
+        onChildExited = nil
+        onSurfaceClose = nil
         guard let surface else { return }
         self.surface = nil
         ghostty_surface_free(surface)
@@ -324,6 +340,12 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     override func keyDown(with event: NSEvent) {
         guard surface != nil else {
             super.keyDown(with: event)
+            return
+        }
+        if let onDetachChord,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control,
+           event.charactersIgnoringModifiers == "\\" {
+            onDetachChord()
             return
         }
 
@@ -637,18 +659,6 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
         .URL,
     ]
 
-    /// Shell-sensitive characters escaped with a backslash so dropped paths
-    /// survive being typed into a live prompt (matches upstream Ghostty).
-    private static let shellEscapeCharacters = "\\ ()[]{}<>\"'`!#$&;|*?\t"
-
-    private static func shellEscape(_ str: String) -> String {
-        var result = str
-        for char in shellEscapeCharacters {
-            result = result.replacingOccurrences(of: String(char), with: "\\\(char)")
-        }
-        return result
-    }
-
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         guard let types = sender.draggingPasteboard.types,
               !Set(types).isDisjoint(with: Self.dropTypes)
@@ -657,26 +667,14 @@ final class GhosttySurfaceView: NSView, NSTextInputClient {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let pasteboard = sender.draggingPasteboard
-
-        let content: String?
-        if let url = pasteboard.string(forType: .URL) {
-            // URLs first, escaped as-is.
-            content = Self.shellEscape(url)
-        } else if let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL],
-                  !urls.isEmpty {
-            // File URLs next: escaped individually, joined by spaces.
-            content = urls
-                .map { Self.shellEscape($0.path) }
-                .joined(separator: " ")
-        } else if let string = pasteboard.string(forType: .string) {
-            // Plain strings are not escaped; they may be a command to run.
-            content = string
-        } else {
-            content = nil
+        let content: String
+        do {
+            guard let text = try TerminalDrop().text(from: sender.draggingPasteboard) else { return false }
+            content = text
+        } catch {
+            NSLog("Enso: couldn't save dropped screenshot: %@", error.localizedDescription)
+            return false
         }
-
-        guard let content else { return false }
         DispatchQueue.main.async {
             self.insertText(content, replacementRange: NSRange(location: 0, length: 0))
         }

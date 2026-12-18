@@ -64,6 +64,7 @@ final class GhosttyRuntime: ObservableObject {
         for inherited in [
             "CLAUDECODE", "CODEX_SANDBOX", "ENSO_AGENT_ACTIVE",
             "ENSO_TAB_ID", "ENSO_SHIM_DIR", "ENSO_SESSIONS_DIR", "ENSO_SHIM_DEPTH",
+            "ENSO_TERMINAL_ID", "ENSO_TERMINAL_SOCKET", "ENSO_SOCKET", "ENSO_SCOPE",
         ] {
             unsetenv(inherited)
         }
@@ -260,6 +261,15 @@ final class GhosttyRuntime: ObservableObject {
         // Respect the user's Ghostty config (fonts, theme) when present.
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
+        if let override = GhosttyTopPadding.override() {
+            // libghostty only takes config from files.
+            let file = FileManager.default.temporaryDirectory
+                .appendingPathComponent("enso-\(UUID().uuidString).ghostty")
+            if (try? override.write(to: file, atomically: true, encoding: .utf8)) != nil {
+                ghostty_config_load_file(config, file.path)
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
         ghostty_config_finalize(config)
         return config
     }
@@ -426,6 +436,25 @@ final class GhosttyRuntime: ObservableObject {
             let pwd = String(cString: pwdPtr)
             Task { @MainActor in
                 view.onPwdChange?(pwd)
+            }
+            return true
+
+        case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+            // A surface started with a command waits for a key once that
+            // command ends. Here the command is the attach to the tab's core
+            // terminal, which ends when the shell there does: close the tab,
+            // as a plain shell exiting would.
+            guard target.tag == GHOSTTY_TARGET_SURFACE,
+                  let surface = target.target.surface,
+                  let userdata = ghostty_surface_userdata(surface)
+            else { return false }
+            let view = Unmanaged<GhosttySurfaceView>.fromOpaque(userdata).takeUnretainedValue()
+            Task { @MainActor in
+                if let onChildExited = view.onChildExited {
+                    onChildExited()
+                } else {
+                    view.surfaceDidRequestClose()
+                }
             }
             return true
 

@@ -31,6 +31,11 @@ xcodebuild \
   SDK_STAT_CACHE_ENABLE=NO \
   build
 
+# Tabs run in Enso Server, which the app carries and installs on launch.
+# Without the enso-server repo the app falls back to an installed server.
+"$ROOT_DIR/script/embed_server.sh" "$APP_BUNDLE" \
+  || echo "warning: Enso Server not embedded; using an installed one" >&2
+
 open_app() {
   /usr/bin/open -n "$APP_BUNDLE"
 }

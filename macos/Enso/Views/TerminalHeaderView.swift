@@ -53,19 +53,30 @@ struct DevBadge: View {
 /// Sidebar toggle rendered in the window titlebar beside the traffic
 /// lights (see TrafficLightInset); quiet until hovered.
 struct SidebarToggleButton: View {
+    static let width: CGFloat = 26
+
     let isSidebarVisible: Bool
+    /// The sidebar is away and the toggle sits on the terminal, which can be
+    /// dark in a light window: draw in the terminal's ink.
+    let isOnTerminal: Bool
     let action: () -> Void
+    @ObservedObject private var runtime = GhosttyRuntime.shared
     @State private var isHovered = false
 
+    private var terminalInk: Color { PaneHeaderInk(scheme: runtime.terminalColorScheme).base }
+
     var body: some View {
+        let opacity = isHovered ? 0.9 : 0.65
         Button(action: action) {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Tone.text(isHovered ? 0.8 : 0.4))
-                .frame(width: 26, height: 22)
+            Image("SidebarLine16")
+                .renderingMode(.template)
+                .foregroundStyle(isOnTerminal ? AnyShapeStyle(terminalInk.opacity(opacity)) : AnyShapeStyle(Tone.text(opacity)))
+                .frame(width: Self.width, height: 22)
                 .background(
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(Tone.ink(isHovered ? 0.09 : 0))
+                        .fill(isOnTerminal
+                            ? AnyShapeStyle(terminalInk.opacity(isHovered ? 0.1 : 0))
+                            : AnyShapeStyle(Tone.ink(isHovered ? 0.09 : 0)))
                 )
                 .contentShape(Rectangle())
         }
@@ -121,42 +132,5 @@ extension NSWindow {
         default:
             performZoom(nil)
         }
-    }
-}
-
-/// Splits an absolute path into a friendly root (home / disk) plus trailing
-/// components, collapsing deep paths around an ellipsis. Drives the pane
-/// headers' segmented breadcrumb (PaneHeaderBreadcrumb).
-struct PathTrail {
-    let rootIcon: String
-    let rootLabel: String?
-    let segments: [String]
-
-    init(path: String) {
-        let home = NSHomeDirectory()
-
-        if path == home || path == "~" {
-            rootIcon = "house.fill"
-            rootLabel = "Home"
-            segments = []
-            return
-        }
-
-        var components: [String]
-        if path.hasPrefix(home + "/") {
-            rootIcon = "house.fill"
-            rootLabel = nil
-            components = path.dropFirst(home.count + 1).split(separator: "/").map(String.init)
-        } else {
-            rootIcon = "internaldrive.fill"
-            rootLabel = path == "/" ? "Macintosh HD" : nil
-            components = path.split(separator: "/").map(String.init)
-        }
-
-        // Deep paths read as noise; keep the last two and hint at the rest.
-        if components.count > 3 {
-            components = ["…"] + components.suffix(2)
-        }
-        segments = components
     }
 }

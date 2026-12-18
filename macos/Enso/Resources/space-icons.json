@@ -1,0 +1,3041 @@
+{
+  "grid": 16,
+  "dot": "circle.fill",
+  "replacements": {
+    "network": "globe",
+    "bookmark.fill": "bookmark",
+    "heart.fill": "heart"
+  },
+  "icons": [
+    {
+      "id": "circle.fill",
+      "label": "Dot",
+      "group": "Shapes and stars",
+      "keywords": [
+        "dot",
+        "default",
+        "circle",
+        "point"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDotFilled",
+      "outline": "SpaceDotOutline"
+    },
+    {
+      "id": "circle",
+      "label": "Circle",
+      "group": "Shapes and stars",
+      "keywords": [
+        "circle",
+        "ring",
+        "outline",
+        "o"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCircleFilled",
+      "outline": "SpaceCircleOutline"
+    },
+    {
+      "id": "square.fill",
+      "label": "Square",
+      "group": "Shapes and stars",
+      "keywords": [
+        "square",
+        "box",
+        "block",
+        "shape"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSquareFilled",
+      "outline": "SpaceSquareOutline"
+    },
+    {
+      "id": "triangle.fill",
+      "label": "Triangle",
+      "group": "Shapes and stars",
+      "keywords": [
+        "triangle",
+        "shape",
+        "delta",
+        "play"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTriangleFilled",
+      "outline": "SpaceTriangleOutline"
+    },
+    {
+      "id": "diamond.fill",
+      "label": "Diamond",
+      "group": "Shapes and stars",
+      "keywords": [
+        "diamond",
+        "rhombus",
+        "shape",
+        "gem"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDiamondFilled",
+      "outline": "SpaceDiamondOutline"
+    },
+    {
+      "id": "hexagon.fill",
+      "label": "Hexagon",
+      "group": "Shapes and stars",
+      "keywords": [
+        "hexagon",
+        "shape",
+        "hex",
+        "six"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHexagonFilled",
+      "outline": "SpaceHexagonOutline"
+    },
+    {
+      "id": "star.fill",
+      "label": "Favorite star",
+      "group": "Shapes and stars",
+      "keywords": [
+        "star",
+        "favorite",
+        "rating",
+        "featured"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFavoriteStarFilled",
+      "outline": "SpaceFavoriteStarOutline"
+    },
+    {
+      "id": "star",
+      "label": "Star",
+      "group": "Shapes and stars",
+      "keywords": [
+        "star",
+        "favorite",
+        "outline",
+        "bookmark"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceStarFilled",
+      "outline": "SpaceStarOutline"
+    },
+    {
+      "id": "sparkles",
+      "label": "Sparkles",
+      "group": "Shapes and stars",
+      "keywords": [
+        "sparkles",
+        "shine",
+        "magic",
+        "new",
+        "ai"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSparklesFilled",
+      "outline": "SpaceSparklesOutline"
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "group": "Development",
+      "keywords": [
+        "terminal",
+        "shell",
+        "console",
+        "command",
+        "cli"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTerminalFilled",
+      "outline": "SpaceTerminalOutline"
+    },
+    {
+      "id": "terminal.fill",
+      "label": "Terminal window",
+      "group": "Development",
+      "keywords": [
+        "terminal",
+        "shell",
+        "console",
+        "command",
+        "cli"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTerminalWindowFilled",
+      "outline": "SpaceTerminalWindowOutline"
+    },
+    {
+      "id": "chevron.left.forwardslash.chevron.right",
+      "label": "Code",
+      "group": "Development",
+      "keywords": [
+        "code",
+        "html",
+        "developer",
+        "syntax",
+        "tags"
+      ],
+      "width": 19,
+      "height": 16,
+      "filled": "SpaceCodeFilled",
+      "outline": "SpaceCodeOutline"
+    },
+    {
+      "id": "curlybraces",
+      "label": "Curly braces",
+      "group": "Development",
+      "keywords": [
+        "code",
+        "braces",
+        "json",
+        "developer",
+        "config"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCurlyBracesFilled",
+      "outline": "SpaceCurlyBracesOutline"
+    },
+    {
+      "id": "curlybraces.square.fill",
+      "label": "Code block",
+      "group": "Development",
+      "keywords": [
+        "code",
+        "braces",
+        "json",
+        "developer",
+        "snippet"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCodeBlockFilled",
+      "outline": "SpaceCodeBlockOutline"
+    },
+    {
+      "id": "number",
+      "label": "Number sign",
+      "group": "Development",
+      "keywords": [
+        "hash",
+        "number",
+        "pound",
+        "channel",
+        "tag"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceNumberSignFilled",
+      "outline": "SpaceNumberSignOutline"
+    },
+    {
+      "id": "command",
+      "label": "Command",
+      "group": "Development",
+      "keywords": [
+        "command",
+        "cmd",
+        "key",
+        "mac",
+        "shortcut"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCommandFilled",
+      "outline": "SpaceCommandOutline"
+    },
+    {
+      "id": "option",
+      "label": "Option",
+      "group": "Development",
+      "keywords": [
+        "option",
+        "alt",
+        "key",
+        "modifier",
+        "shortcut"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceOptionFilled",
+      "outline": "SpaceOptionOutline"
+    },
+    {
+      "id": "keyboard",
+      "label": "Keyboard",
+      "group": "Development",
+      "keywords": [
+        "keyboard",
+        "type",
+        "input",
+        "keys",
+        "typing"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceKeyboardFilled",
+      "outline": "SpaceKeyboardOutline"
+    },
+    {
+      "id": "doc.text.fill",
+      "label": "Text document",
+      "group": "Development",
+      "keywords": [
+        "document",
+        "file",
+        "code",
+        "source",
+        "text"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTextDocumentFilled",
+      "outline": "SpaceTextDocumentOutline"
+    },
+    {
+      "id": "doc.plaintext.fill",
+      "label": "Plain text",
+      "group": "Development",
+      "keywords": [
+        "document",
+        "plaintext",
+        "readme",
+        "file",
+        "notes"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePlainTextFilled",
+      "outline": "SpacePlainTextOutline"
+    },
+    {
+      "id": "arrow.triangle.branch",
+      "label": "Branch",
+      "group": "Development",
+      "keywords": [
+        "git",
+        "branch",
+        "fork",
+        "version",
+        "vcs"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBranchFilled",
+      "outline": "SpaceBranchOutline"
+    },
+    {
+      "id": "arrow.triangle.pull",
+      "label": "Pull request",
+      "group": "Development",
+      "keywords": [
+        "git",
+        "pull",
+        "request",
+        "pr",
+        "merge"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePullRequestFilled",
+      "outline": "SpacePullRequestOutline"
+    },
+    {
+      "id": "arrow.triangle.merge",
+      "label": "Merge",
+      "group": "Development",
+      "keywords": [
+        "git",
+        "merge",
+        "combine",
+        "branch",
+        "join"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMergeFilled",
+      "outline": "SpaceMergeOutline"
+    },
+    {
+      "id": "shippingbox.fill",
+      "label": "Sealed package",
+      "group": "Development",
+      "keywords": [
+        "package",
+        "box",
+        "dependency",
+        "npm",
+        "shipping"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSealedPackageFilled",
+      "outline": "SpaceSealedPackageOutline"
+    },
+    {
+      "id": "shippingbox",
+      "label": "Package",
+      "group": "Development",
+      "keywords": [
+        "package",
+        "box",
+        "dependency",
+        "module",
+        "shipping"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePackageFilled",
+      "outline": "SpacePackageOutline"
+    },
+    {
+      "id": "cube.fill",
+      "label": "Cube",
+      "group": "Development",
+      "keywords": [
+        "cube",
+        "package",
+        "module",
+        "3d",
+        "container"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCubeFilled",
+      "outline": "SpaceCubeOutline"
+    },
+    {
+      "id": "cube.transparent.fill",
+      "label": "Wireframe cube",
+      "group": "Development",
+      "keywords": [
+        "cube",
+        "container",
+        "docker",
+        "3d",
+        "wireframe"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWireframeCubeFilled",
+      "outline": "SpaceWireframeCubeOutline"
+    },
+    {
+      "id": "server.rack",
+      "label": "Server rack",
+      "group": "Hardware and networks",
+      "keywords": [
+        "server",
+        "rack",
+        "host",
+        "backend",
+        "datacenter"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceServerRackFilled",
+      "outline": "SpaceServerRackOutline"
+    },
+    {
+      "id": "cpu",
+      "label": "Processor",
+      "group": "Hardware and networks",
+      "keywords": [
+        "cpu",
+        "chip",
+        "processor",
+        "compute",
+        "core"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceProcessorFilled",
+      "outline": "SpaceProcessorOutline"
+    },
+    {
+      "id": "memorychip",
+      "label": "Memory chip",
+      "group": "Hardware and networks",
+      "keywords": [
+        "memory",
+        "ram",
+        "chip",
+        "hardware",
+        "silicon"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMemoryChipFilled",
+      "outline": "SpaceMemoryChipOutline"
+    },
+    {
+      "id": "externaldrive.fill",
+      "label": "External drive",
+      "group": "Hardware and networks",
+      "keywords": [
+        "drive",
+        "disk",
+        "storage",
+        "volume",
+        "backup"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceExternalDriveFilled",
+      "outline": "SpaceExternalDriveOutline"
+    },
+    {
+      "id": "cloud.fill",
+      "label": "Cloud",
+      "group": "Hardware and networks",
+      "keywords": [
+        "cloud",
+        "hosting",
+        "server",
+        "aws",
+        "remote"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceCloudFilled",
+      "outline": "SpaceCloudOutline"
+    },
+    {
+      "id": "icloud.fill",
+      "label": "Cloud storage",
+      "group": "Hardware and networks",
+      "keywords": [
+        "cloud",
+        "sync",
+        "icloud",
+        "storage",
+        "backup"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceCloudStorageFilled",
+      "outline": "SpaceCloudStorageOutline"
+    },
+    {
+      "id": "wifi",
+      "label": "Wi-Fi",
+      "group": "Hardware and networks",
+      "keywords": [
+        "wifi",
+        "wireless",
+        "network",
+        "signal",
+        "connection"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWiFiFilled",
+      "outline": "SpaceWiFiOutline"
+    },
+    {
+      "id": "antenna.radiowaves.left.and.right",
+      "label": "Broadcast antenna",
+      "group": "Hardware and networks",
+      "keywords": [
+        "antenna",
+        "signal",
+        "broadcast",
+        "network",
+        "radio"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBroadcastAntennaFilled",
+      "outline": "SpaceBroadcastAntennaOutline"
+    },
+    {
+      "id": "point.3.connected.trianglepath.dotted",
+      "label": "Connected points",
+      "group": "Hardware and networks",
+      "keywords": [
+        "network",
+        "nodes",
+        "graph",
+        "mesh",
+        "connections"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceConnectedPointsFilled",
+      "outline": "SpaceConnectedPointsOutline"
+    },
+    {
+      "id": "powerplug.fill",
+      "label": "Power plug",
+      "group": "Hardware and networks",
+      "keywords": [
+        "power",
+        "plug",
+        "connect",
+        "energy",
+        "adapter"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpacePowerPlugFilled",
+      "outline": "SpacePowerPlugOutline"
+    },
+    {
+      "id": "cylinder.fill",
+      "label": "Database",
+      "group": "Hardware and networks",
+      "keywords": [
+        "database",
+        "db",
+        "storage",
+        "sql",
+        "data"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDatabaseFilled",
+      "outline": "SpaceDatabaseOutline"
+    },
+    {
+      "id": "tablecells.fill",
+      "label": "Table",
+      "group": "Hardware and networks",
+      "keywords": [
+        "table",
+        "grid",
+        "spreadsheet",
+        "data",
+        "rows"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTableFilled",
+      "outline": "SpaceTableOutline"
+    },
+    {
+      "id": "globe",
+      "label": "Globe",
+      "group": "Web and files",
+      "keywords": [
+        "web",
+        "internet",
+        "world",
+        "globe",
+        "browser",
+        "network",
+        "graph",
+        "nodes",
+        "mesh",
+        "topology"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceGlobeFilled",
+      "outline": "SpaceGlobeOutline"
+    },
+    {
+      "id": "globe.americas.fill",
+      "label": "Earth",
+      "group": "Web and files",
+      "keywords": [
+        "web",
+        "world",
+        "americas",
+        "global",
+        "earth"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceEarthFilled",
+      "outline": "SpaceEarthOutline"
+    },
+    {
+      "id": "safari.fill",
+      "label": "Browser compass",
+      "group": "Web and files",
+      "keywords": [
+        "browser",
+        "safari",
+        "web",
+        "internet",
+        "compass"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBrowserCompassFilled",
+      "outline": "SpaceBrowserCompassOutline"
+    },
+    {
+      "id": "link",
+      "label": "Link",
+      "group": "Web and files",
+      "keywords": [
+        "link",
+        "url",
+        "chain",
+        "hyperlink",
+        "connect"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLinkFilled",
+      "outline": "SpaceLinkOutline"
+    },
+    {
+      "id": "macwindow",
+      "label": "App window",
+      "group": "Web and files",
+      "keywords": [
+        "window",
+        "app",
+        "browser",
+        "desktop",
+        "mac"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceAppWindowFilled",
+      "outline": "SpaceAppWindowOutline"
+    },
+    {
+      "id": "doc",
+      "label": "Document",
+      "group": "Web and files",
+      "keywords": [
+        "document",
+        "file",
+        "page",
+        "paper",
+        "doc"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDocumentFilled",
+      "outline": "SpaceDocumentOutline"
+    },
+    {
+      "id": "doc.fill",
+      "label": "Page",
+      "group": "Web and files",
+      "keywords": [
+        "document",
+        "file",
+        "page",
+        "paper",
+        "doc"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePageFilled",
+      "outline": "SpacePageOutline"
+    },
+    {
+      "id": "doc.on.doc.fill",
+      "label": "Duplicate documents",
+      "group": "Web and files",
+      "keywords": [
+        "copy",
+        "documents",
+        "files",
+        "duplicate",
+        "stack"
+      ],
+      "width": 16,
+      "height": 17,
+      "filled": "SpaceDuplicateDocumentsFilled",
+      "outline": "SpaceDuplicateDocumentsOutline"
+    },
+    {
+      "id": "folder",
+      "label": "Folder",
+      "group": "Web and files",
+      "keywords": [
+        "folder",
+        "directory",
+        "project",
+        "files",
+        "dir"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFolderFilled",
+      "outline": "SpaceFolderOutline"
+    },
+    {
+      "id": "folder.fill",
+      "label": "File folder",
+      "group": "Web and files",
+      "keywords": [
+        "folder",
+        "directory",
+        "project",
+        "files",
+        "dir"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFileFolderFilled",
+      "outline": "SpaceFileFolderOutline"
+    },
+    {
+      "id": "folder.badge.plus",
+      "label": "New folder",
+      "group": "Web and files",
+      "keywords": [
+        "folder",
+        "new",
+        "add",
+        "create",
+        "directory"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceNewFolderFilled",
+      "outline": "SpaceNewFolderOutline"
+    },
+    {
+      "id": "tray.fill",
+      "label": "Inbox tray",
+      "group": "Web and files",
+      "keywords": [
+        "tray",
+        "inbox",
+        "queue",
+        "stack",
+        "collect"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceInboxTrayFilled",
+      "outline": "SpaceInboxTrayOutline"
+    },
+    {
+      "id": "tray.full.fill",
+      "label": "Full inbox",
+      "group": "Web and files",
+      "keywords": [
+        "tray",
+        "inbox",
+        "full",
+        "queue",
+        "backlog"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFullInboxFilled",
+      "outline": "SpaceFullInboxOutline"
+    },
+    {
+      "id": "archivebox.fill",
+      "label": "Archive box",
+      "group": "Web and files",
+      "keywords": [
+        "archive",
+        "box",
+        "storage",
+        "backup",
+        "old"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceArchiveBoxFilled",
+      "outline": "SpaceArchiveBoxOutline"
+    },
+    {
+      "id": "book.fill",
+      "label": "Book",
+      "group": "Web and files",
+      "keywords": [
+        "book",
+        "docs",
+        "read",
+        "manual",
+        "guide"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBookFilled",
+      "outline": "SpaceBookOutline"
+    },
+    {
+      "id": "bookmark",
+      "label": "Bookmark",
+      "group": "Web and files",
+      "keywords": [
+        "bookmark",
+        "save",
+        "mark",
+        "outline",
+        "read",
+        "later",
+        "bookmark.fill",
+        "saved",
+        "favorite",
+        "tag"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBookmarkFilled",
+      "outline": "SpaceBookmarkOutline"
+    },
+    {
+      "id": "newspaper.fill",
+      "label": "Newspaper",
+      "group": "Web and files",
+      "keywords": [
+        "news",
+        "paper",
+        "feed",
+        "blog",
+        "article"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceNewspaperFilled",
+      "outline": "SpaceNewspaperOutline"
+    },
+    {
+      "id": "note.text",
+      "label": "Text note",
+      "group": "Web and files",
+      "keywords": [
+        "note",
+        "notes",
+        "memo",
+        "text",
+        "jot"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTextNoteFilled",
+      "outline": "SpaceTextNoteOutline"
+    },
+    {
+      "id": "bubble.left.fill",
+      "label": "Chat bubble",
+      "group": "Communication",
+      "keywords": [
+        "chat",
+        "message",
+        "comment",
+        "talk",
+        "bubble"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceChatBubbleFilled",
+      "outline": "SpaceChatBubbleOutline"
+    },
+    {
+      "id": "bubble.left.and.bubble.right.fill",
+      "label": "Conversation",
+      "group": "Communication",
+      "keywords": [
+        "chat",
+        "conversation",
+        "discuss",
+        "messages",
+        "talk"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceConversationFilled",
+      "outline": "SpaceConversationOutline"
+    },
+    {
+      "id": "message.fill",
+      "label": "Message",
+      "group": "Communication",
+      "keywords": [
+        "message",
+        "chat",
+        "sms",
+        "text",
+        "dm"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMessageFilled",
+      "outline": "SpaceMessageOutline"
+    },
+    {
+      "id": "phone.fill",
+      "label": "Phone",
+      "group": "Communication",
+      "keywords": [
+        "phone",
+        "call",
+        "dial",
+        "contact",
+        "voice"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePhoneFilled",
+      "outline": "SpacePhoneOutline"
+    },
+    {
+      "id": "video.fill",
+      "label": "Video camera",
+      "group": "Communication",
+      "keywords": [
+        "video",
+        "call",
+        "meeting",
+        "camera",
+        "record"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceVideoCameraFilled",
+      "outline": "SpaceVideoCameraOutline"
+    },
+    {
+      "id": "envelope.fill",
+      "label": "Envelope",
+      "group": "Communication",
+      "keywords": [
+        "mail",
+        "email",
+        "message",
+        "inbox",
+        "letter"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceEnvelopeFilled",
+      "outline": "SpaceEnvelopeOutline"
+    },
+    {
+      "id": "envelope.open.fill",
+      "label": "Open envelope",
+      "group": "Communication",
+      "keywords": [
+        "mail",
+        "email",
+        "opened",
+        "read",
+        "letter"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceOpenEnvelopeFilled",
+      "outline": "SpaceOpenEnvelopeOutline"
+    },
+    {
+      "id": "paperplane.fill",
+      "label": "Paper plane",
+      "group": "Communication",
+      "keywords": [
+        "send",
+        "message",
+        "share",
+        "submit",
+        "plane"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePaperPlaneFilled",
+      "outline": "SpacePaperPlaneOutline"
+    },
+    {
+      "id": "calendar",
+      "label": "Calendar",
+      "group": "Time",
+      "keywords": [
+        "calendar",
+        "date",
+        "schedule",
+        "event",
+        "day"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCalendarFilled",
+      "outline": "SpaceCalendarOutline"
+    },
+    {
+      "id": "calendar.badge.clock",
+      "label": "Scheduled event",
+      "group": "Time",
+      "keywords": [
+        "calendar",
+        "schedule",
+        "reminder",
+        "deadline",
+        "event"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceScheduledEventFilled",
+      "outline": "SpaceScheduledEventOutline"
+    },
+    {
+      "id": "clock.fill",
+      "label": "Clock",
+      "group": "Time",
+      "keywords": [
+        "clock",
+        "time",
+        "hour",
+        "schedule",
+        "watch"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceClockFilled",
+      "outline": "SpaceClockOutline"
+    },
+    {
+      "id": "alarm.fill",
+      "label": "Alarm clock",
+      "group": "Time",
+      "keywords": [
+        "alarm",
+        "clock",
+        "reminder",
+        "wake",
+        "time"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceAlarmClockFilled",
+      "outline": "SpaceAlarmClockOutline"
+    },
+    {
+      "id": "timer",
+      "label": "Timer",
+      "group": "Time",
+      "keywords": [
+        "timer",
+        "stopwatch",
+        "countdown",
+        "time",
+        "clock"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTimerFilled",
+      "outline": "SpaceTimerOutline"
+    },
+    {
+      "id": "hourglass",
+      "label": "Hourglass",
+      "group": "Time",
+      "keywords": [
+        "hourglass",
+        "wait",
+        "loading",
+        "time",
+        "pending"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHourglassFilled",
+      "outline": "SpaceHourglassOutline"
+    },
+    {
+      "id": "stopwatch.fill",
+      "label": "Stopwatch",
+      "group": "Time",
+      "keywords": [
+        "stopwatch",
+        "timer",
+        "time",
+        "speed",
+        "race"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceStopwatchFilled",
+      "outline": "SpaceStopwatchOutline"
+    },
+    {
+      "id": "music.note",
+      "label": "Music note",
+      "group": "Media",
+      "keywords": [
+        "music",
+        "note",
+        "song",
+        "audio",
+        "sound"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMusicNoteFilled",
+      "outline": "SpaceMusicNoteOutline"
+    },
+    {
+      "id": "music.note.list",
+      "label": "Playlist",
+      "group": "Media",
+      "keywords": [
+        "playlist",
+        "music",
+        "songs",
+        "queue",
+        "list"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePlaylistFilled",
+      "outline": "SpacePlaylistOutline"
+    },
+    {
+      "id": "headphones",
+      "label": "Headphones",
+      "group": "Media",
+      "keywords": [
+        "headphones",
+        "audio",
+        "listen",
+        "music",
+        "sound"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHeadphonesFilled",
+      "outline": "SpaceHeadphonesOutline"
+    },
+    {
+      "id": "mic.fill",
+      "label": "Microphone",
+      "group": "Media",
+      "keywords": [
+        "mic",
+        "microphone",
+        "record",
+        "audio",
+        "podcast"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMicrophoneFilled",
+      "outline": "SpaceMicrophoneOutline"
+    },
+    {
+      "id": "speaker.wave.2.fill",
+      "label": "Speaker volume",
+      "group": "Media",
+      "keywords": [
+        "speaker",
+        "volume",
+        "sound",
+        "audio",
+        "loud"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceSpeakerVolumeFilled",
+      "outline": "SpaceSpeakerVolumeOutline"
+    },
+    {
+      "id": "play.fill",
+      "label": "Play",
+      "group": "Media",
+      "keywords": [
+        "play",
+        "start",
+        "media",
+        "run",
+        "go"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePlayFilled",
+      "outline": "SpacePlayOutline"
+    },
+    {
+      "id": "photo.fill",
+      "label": "Photo",
+      "group": "Media",
+      "keywords": [
+        "photo",
+        "image",
+        "picture",
+        "gallery",
+        "media"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePhotoFilled",
+      "outline": "SpacePhotoOutline"
+    },
+    {
+      "id": "camera.fill",
+      "label": "Camera",
+      "group": "Media",
+      "keywords": [
+        "camera",
+        "photo",
+        "capture",
+        "picture",
+        "snapshot"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceCameraFilled",
+      "outline": "SpaceCameraOutline"
+    },
+    {
+      "id": "house.fill",
+      "label": "House",
+      "group": "Places and work",
+      "keywords": [
+        "home",
+        "house",
+        "main",
+        "dashboard",
+        "personal"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHouseFilled",
+      "outline": "SpaceHouseOutline"
+    },
+    {
+      "id": "enso.house.door",
+      "label": "House with door",
+      "group": "Places and work",
+      "keywords": [
+        "home",
+        "alt",
+        "entrance",
+        "doorway",
+        "house"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHouseWithDoorFilled",
+      "outline": "SpaceHouseWithDoorOutline"
+    },
+    {
+      "id": "house",
+      "label": "Home",
+      "group": "Places and work",
+      "keywords": [
+        "home",
+        "house",
+        "main",
+        "dashboard",
+        "outline"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceHomeFilled",
+      "outline": "SpaceHomeOutline"
+    },
+    {
+      "id": "building.2.fill",
+      "label": "Office buildings",
+      "group": "Places and work",
+      "keywords": [
+        "building",
+        "office",
+        "company",
+        "work",
+        "city"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceOfficeBuildingsFilled",
+      "outline": "SpaceOfficeBuildingsOutline"
+    },
+    {
+      "id": "building.columns.fill",
+      "label": "Classical building",
+      "group": "Places and work",
+      "keywords": [
+        "bank",
+        "institution",
+        "government",
+        "columns",
+        "museum"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceClassicalBuildingFilled",
+      "outline": "SpaceClassicalBuildingOutline"
+    },
+    {
+      "id": "briefcase.fill",
+      "label": "Briefcase",
+      "group": "Places and work",
+      "keywords": [
+        "work",
+        "job",
+        "business",
+        "briefcase",
+        "office"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBriefcaseFilled",
+      "outline": "SpaceBriefcaseOutline"
+    },
+    {
+      "id": "briefcase",
+      "label": "Work",
+      "group": "Places and work",
+      "keywords": [
+        "work",
+        "job",
+        "business",
+        "briefcase",
+        "outline"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWorkFilled",
+      "outline": "SpaceWorkOutline"
+    },
+    {
+      "id": "bag.fill",
+      "label": "Shopping bag",
+      "group": "Places and work",
+      "keywords": [
+        "bag",
+        "shopping",
+        "buy",
+        "store",
+        "purchase"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceShoppingBagFilled",
+      "outline": "SpaceShoppingBagOutline"
+    },
+    {
+      "id": "graduationcap.fill",
+      "label": "Graduation cap",
+      "group": "Places and work",
+      "keywords": [
+        "school",
+        "education",
+        "learn",
+        "graduate",
+        "study"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceGraduationCapFilled",
+      "outline": "SpaceGraduationCapOutline"
+    },
+    {
+      "id": "storefront.fill",
+      "label": "Storefront",
+      "group": "Places and work",
+      "keywords": [
+        "store",
+        "shop",
+        "retail",
+        "business",
+        "market"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceStorefrontFilled",
+      "outline": "SpaceStorefrontOutline"
+    },
+    {
+      "id": "person.fill",
+      "label": "Person",
+      "group": "People",
+      "keywords": [
+        "person",
+        "user",
+        "profile",
+        "account",
+        "me"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePersonFilled",
+      "outline": "SpacePersonOutline"
+    },
+    {
+      "id": "person.2.fill",
+      "label": "Two people",
+      "group": "People",
+      "keywords": [
+        "people",
+        "team",
+        "group",
+        "users",
+        "pair"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceTwoPeopleFilled",
+      "outline": "SpaceTwoPeopleOutline"
+    },
+    {
+      "id": "person.3.fill",
+      "label": "Group",
+      "group": "People",
+      "keywords": [
+        "team",
+        "group",
+        "people",
+        "crowd",
+        "org"
+      ],
+      "width": 23,
+      "height": 16,
+      "filled": "SpaceGroupFilled",
+      "outline": "SpaceGroupOutline"
+    },
+    {
+      "id": "person.crop.circle.fill",
+      "label": "Profile",
+      "group": "People",
+      "keywords": [
+        "profile",
+        "avatar",
+        "account",
+        "user",
+        "me"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceProfileFilled",
+      "outline": "SpaceProfileOutline"
+    },
+    {
+      "id": "figure.walk",
+      "label": "Walking",
+      "group": "People",
+      "keywords": [
+        "walk",
+        "person",
+        "move",
+        "activity",
+        "step"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWalkingFilled",
+      "outline": "SpaceWalkingOutline"
+    },
+    {
+      "id": "enso.person.standing",
+      "label": "Standing person",
+      "group": "People",
+      "keywords": [
+        "figure",
+        "human",
+        "standing",
+        "walking"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceStandingPersonFilled",
+      "outline": "SpaceStandingPersonOutline"
+    },
+    {
+      "id": "hand.wave.fill",
+      "label": "Waving hand",
+      "group": "People",
+      "keywords": [
+        "wave",
+        "hello",
+        "greeting",
+        "hi",
+        "welcome"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWavingHandFilled",
+      "outline": "SpaceWavingHandOutline"
+    },
+    {
+      "id": "enso.hand.peace",
+      "label": "Peace sign",
+      "group": "People",
+      "keywords": [
+        "victory",
+        "fingers",
+        "gesture",
+        "peace",
+        "waving",
+        "hand"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePeaceSignFilled",
+      "outline": "SpacePeaceSignOutline"
+    },
+    {
+      "id": "flag.fill",
+      "label": "Waving flag",
+      "group": "Travel and navigation",
+      "keywords": [
+        "flag",
+        "mark",
+        "milestone",
+        "report",
+        "goal"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWavingFlagFilled",
+      "outline": "SpaceWavingFlagOutline"
+    },
+    {
+      "id": "flag",
+      "label": "Flag",
+      "group": "Travel and navigation",
+      "keywords": [
+        "flag",
+        "mark",
+        "milestone",
+        "outline",
+        "report"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFlagFilled",
+      "outline": "SpaceFlagOutline"
+    },
+    {
+      "id": "enso.flag.folded",
+      "label": "Folded banner",
+      "group": "Travel and navigation",
+      "keywords": [
+        "pennant",
+        "ribbon",
+        "folded",
+        "banner",
+        "flag"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFoldedBannerFilled",
+      "outline": "SpaceFoldedBannerOutline"
+    },
+    {
+      "id": "flag.checkered",
+      "label": "Checkered flag",
+      "group": "Travel and navigation",
+      "keywords": [
+        "finish",
+        "race",
+        "flag",
+        "goal",
+        "done"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCheckeredFlagFilled",
+      "outline": "SpaceCheckeredFlagOutline"
+    },
+    {
+      "id": "pin.fill",
+      "label": "Pushpin",
+      "group": "Travel and navigation",
+      "keywords": [
+        "pin",
+        "mark",
+        "location",
+        "stick",
+        "note"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePushpinFilled",
+      "outline": "SpacePushpinOutline"
+    },
+    {
+      "id": "mappin",
+      "label": "Map pin",
+      "group": "Travel and navigation",
+      "keywords": [
+        "pin",
+        "location",
+        "map",
+        "place",
+        "marker"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMapPinFilled",
+      "outline": "SpaceMapPinOutline"
+    },
+    {
+      "id": "mappin.and.ellipse",
+      "label": "Marked location",
+      "group": "Travel and navigation",
+      "keywords": [
+        "location",
+        "map",
+        "place",
+        "pin",
+        "here"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMarkedLocationFilled",
+      "outline": "SpaceMarkedLocationOutline"
+    },
+    {
+      "id": "map.fill",
+      "label": "Map",
+      "group": "Travel and navigation",
+      "keywords": [
+        "map",
+        "location",
+        "navigation",
+        "place",
+        "route"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMapFilled",
+      "outline": "SpaceMapOutline"
+    },
+    {
+      "id": "location.fill",
+      "label": "Location",
+      "group": "Travel and navigation",
+      "keywords": [
+        "location",
+        "gps",
+        "place",
+        "here",
+        "position"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLocationFilled",
+      "outline": "SpaceLocationOutline"
+    },
+    {
+      "id": "target",
+      "label": "Target",
+      "group": "Travel and navigation",
+      "keywords": [
+        "target",
+        "goal",
+        "aim",
+        "focus",
+        "objective"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTargetFilled",
+      "outline": "SpaceTargetOutline"
+    },
+    {
+      "id": "airplane",
+      "label": "Airplane",
+      "group": "Travel and navigation",
+      "keywords": [
+        "airplane",
+        "flight",
+        "travel",
+        "plane",
+        "trip"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceAirplaneFilled",
+      "outline": "SpaceAirplaneOutline"
+    },
+    {
+      "id": "car.fill",
+      "label": "Car",
+      "group": "Travel and navigation",
+      "keywords": [
+        "car",
+        "drive",
+        "vehicle",
+        "auto",
+        "transport"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCarFilled",
+      "outline": "SpaceCarOutline"
+    },
+    {
+      "id": "bus.fill",
+      "label": "Bus",
+      "group": "Travel and navigation",
+      "keywords": [
+        "bus",
+        "transit",
+        "transport",
+        "commute",
+        "vehicle"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBusFilled",
+      "outline": "SpaceBusOutline"
+    },
+    {
+      "id": "tram.fill",
+      "label": "Tram",
+      "group": "Travel and navigation",
+      "keywords": [
+        "tram",
+        "train",
+        "transit",
+        "commute",
+        "rail"
+      ],
+      "width": 16,
+      "height": 17,
+      "filled": "SpaceTramFilled",
+      "outline": "SpaceTramOutline"
+    },
+    {
+      "id": "bicycle",
+      "label": "Bicycle",
+      "group": "Travel and navigation",
+      "keywords": [
+        "bike",
+        "bicycle",
+        "cycle",
+        "ride",
+        "transport"
+      ],
+      "width": 21,
+      "height": 16,
+      "filled": "SpaceBicycleFilled",
+      "outline": "SpaceBicycleOutline"
+    },
+    {
+      "id": "fuelpump.fill",
+      "label": "Fuel pump",
+      "group": "Travel and navigation",
+      "keywords": [
+        "fuel",
+        "gas",
+        "pump",
+        "energy",
+        "station"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFuelPumpFilled",
+      "outline": "SpaceFuelPumpOutline"
+    },
+    {
+      "id": "sailboat.fill",
+      "label": "Sailboat",
+      "group": "Travel and navigation",
+      "keywords": [
+        "boat",
+        "sail",
+        "sea",
+        "ship",
+        "travel"
+      ],
+      "width": 16,
+      "height": 17,
+      "filled": "SpaceSailboatFilled",
+      "outline": "SpaceSailboatOutline"
+    },
+    {
+      "id": "hammer.fill",
+      "label": "Claw hammer",
+      "group": "Tools and design",
+      "keywords": [
+        "build",
+        "hammer",
+        "tool",
+        "make",
+        "construct"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceClawHammerFilled",
+      "outline": "SpaceClawHammerOutline"
+    },
+    {
+      "id": "hammer",
+      "label": "Hammer",
+      "group": "Tools and design",
+      "keywords": [
+        "build",
+        "hammer",
+        "tool",
+        "make",
+        "outline"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceHammerFilled",
+      "outline": "SpaceHammerOutline"
+    },
+    {
+      "id": "wrench.and.screwdriver.fill",
+      "label": "Tools",
+      "group": "Tools and design",
+      "keywords": [
+        "tools",
+        "settings",
+        "fix",
+        "maintenance",
+        "config"
+      ],
+      "width": 17,
+      "height": 17,
+      "filled": "SpaceToolsFilled",
+      "outline": "SpaceToolsOutline"
+    },
+    {
+      "id": "gearshape.fill",
+      "label": "Settings",
+      "group": "Tools and design",
+      "keywords": [
+        "settings",
+        "gear",
+        "config",
+        "preferences",
+        "options"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSettingsFilled",
+      "outline": "SpaceSettingsOutline"
+    },
+    {
+      "id": "paintbrush.fill",
+      "label": "Paintbrush",
+      "group": "Tools and design",
+      "keywords": [
+        "paint",
+        "brush",
+        "design",
+        "art",
+        "style"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePaintbrushFilled",
+      "outline": "SpacePaintbrushOutline"
+    },
+    {
+      "id": "paintpalette.fill",
+      "label": "Paint palette",
+      "group": "Tools and design",
+      "keywords": [
+        "palette",
+        "color",
+        "design",
+        "art",
+        "theme"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpacePaintPaletteFilled",
+      "outline": "SpacePaintPaletteOutline"
+    },
+    {
+      "id": "pencil",
+      "label": "Pencil",
+      "group": "Tools and design",
+      "keywords": [
+        "pencil",
+        "edit",
+        "write",
+        "draw",
+        "note"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePencilFilled",
+      "outline": "SpacePencilOutline"
+    },
+    {
+      "id": "pencil.and.ruler.fill",
+      "label": "Pencil and ruler",
+      "group": "Tools and design",
+      "keywords": [
+        "design",
+        "draft",
+        "measure",
+        "build",
+        "blueprint"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePencilAndRulerFilled",
+      "outline": "SpacePencilAndRulerOutline"
+    },
+    {
+      "id": "ruler.fill",
+      "label": "Ruler",
+      "group": "Tools and design",
+      "keywords": [
+        "ruler",
+        "measure",
+        "design",
+        "layout",
+        "size"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceRulerFilled",
+      "outline": "SpaceRulerOutline"
+    },
+    {
+      "id": "scissors",
+      "label": "Scissors",
+      "group": "Tools and design",
+      "keywords": [
+        "cut",
+        "scissors",
+        "trim",
+        "clip",
+        "edit"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceScissorsFilled",
+      "outline": "SpaceScissorsOutline"
+    },
+    {
+      "id": "eyedropper",
+      "label": "Eyedropper",
+      "group": "Tools and design",
+      "keywords": [
+        "eyedropper",
+        "color",
+        "pick",
+        "sample",
+        "design"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceEyedropperFilled",
+      "outline": "SpaceEyedropperOutline"
+    },
+    {
+      "id": "slider.horizontal.3",
+      "label": "Sliders",
+      "group": "Tools and design",
+      "keywords": [
+        "settings",
+        "sliders",
+        "filter",
+        "adjust",
+        "controls"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSlidersFilled",
+      "outline": "SpaceSlidersOutline"
+    },
+    {
+      "id": "speedometer",
+      "label": "Speedometer",
+      "group": "Tools and design",
+      "keywords": [
+        "speed",
+        "performance",
+        "gauge",
+        "dashboard",
+        "fast"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSpeedometerFilled",
+      "outline": "SpaceSpeedometerOutline"
+    },
+    {
+      "id": "atom",
+      "label": "Atom",
+      "group": "Science and games",
+      "keywords": [
+        "atom",
+        "science",
+        "physics",
+        "react",
+        "molecule"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceAtomFilled",
+      "outline": "SpaceAtomOutline"
+    },
+    {
+      "id": "enso.planet",
+      "label": "Ringed planet",
+      "group": "Science and games",
+      "keywords": [
+        "saturn",
+        "orbit",
+        "space",
+        "planet",
+        "atom"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceRingedPlanetFilled",
+      "outline": "SpaceRingedPlanetOutline"
+    },
+    {
+      "id": "testtube.2",
+      "label": "Test tubes",
+      "group": "Science and games",
+      "keywords": [
+        "science",
+        "lab",
+        "test",
+        "experiment",
+        "chemistry"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTestTubesFilled",
+      "outline": "SpaceTestTubesOutline"
+    },
+    {
+      "id": "brain.head.profile",
+      "label": "Mind",
+      "group": "Science and games",
+      "keywords": [
+        "brain",
+        "ai",
+        "think",
+        "mind",
+        "smart"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMindFilled",
+      "outline": "SpaceMindOutline"
+    },
+    {
+      "id": "enso.mind.spark",
+      "label": "Spark of thought",
+      "group": "Science and games",
+      "keywords": [
+        "mind",
+        "spark",
+        "idea",
+        "inspiration",
+        "of",
+        "thought"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSparkOfThoughtFilled",
+      "outline": "SpaceSparkOfThoughtOutline"
+    },
+    {
+      "id": "function",
+      "label": "Function",
+      "group": "Science and games",
+      "keywords": [
+        "function",
+        "math",
+        "code",
+        "formula",
+        "compute"
+      ],
+      "width": 19,
+      "height": 16,
+      "filled": "SpaceFunctionFilled",
+      "outline": "SpaceFunctionOutline"
+    },
+    {
+      "id": "gamecontroller.fill",
+      "label": "Game controller",
+      "group": "Science and games",
+      "keywords": [
+        "game",
+        "controller",
+        "play",
+        "gaming",
+        "console"
+      ],
+      "width": 19,
+      "height": 16,
+      "filled": "SpaceGameControllerFilled",
+      "outline": "SpaceGameControllerOutline"
+    },
+    {
+      "id": "dice.fill",
+      "label": "Dice",
+      "group": "Science and games",
+      "keywords": [
+        "dice",
+        "random",
+        "game",
+        "luck",
+        "chance"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDiceFilled",
+      "outline": "SpaceDiceOutline"
+    },
+    {
+      "id": "puzzlepiece.fill",
+      "label": "Puzzle piece",
+      "group": "Science and games",
+      "keywords": [
+        "puzzle",
+        "piece",
+        "plugin",
+        "extension",
+        "module"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePuzzlePieceFilled",
+      "outline": "SpacePuzzlePieceOutline"
+    },
+    {
+      "id": "trophy.fill",
+      "label": "Trophy",
+      "group": "Science and games",
+      "keywords": [
+        "trophy",
+        "win",
+        "award",
+        "achievement",
+        "prize"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTrophyFilled",
+      "outline": "SpaceTrophyOutline"
+    },
+    {
+      "id": "crown.fill",
+      "label": "Crown",
+      "group": "Science and games",
+      "keywords": [
+        "crown",
+        "king",
+        "premium",
+        "vip",
+        "royal"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceCrownFilled",
+      "outline": "SpaceCrownOutline"
+    },
+    {
+      "id": "creditcard.fill",
+      "label": "Credit card",
+      "group": "Money and charts",
+      "keywords": [
+        "card",
+        "credit",
+        "payment",
+        "money",
+        "pay"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceCreditCardFilled",
+      "outline": "SpaceCreditCardOutline"
+    },
+    {
+      "id": "banknote.fill",
+      "label": "Banknote",
+      "group": "Money and charts",
+      "keywords": [
+        "money",
+        "cash",
+        "banknote",
+        "payment",
+        "bills"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBanknoteFilled",
+      "outline": "SpaceBanknoteOutline"
+    },
+    {
+      "id": "dollarsign.circle.fill",
+      "label": "Dollar",
+      "group": "Money and charts",
+      "keywords": [
+        "dollar",
+        "money",
+        "price",
+        "usd",
+        "cost"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceDollarFilled",
+      "outline": "SpaceDollarOutline"
+    },
+    {
+      "id": "cart.fill",
+      "label": "Shopping cart",
+      "group": "Money and charts",
+      "keywords": [
+        "cart",
+        "shopping",
+        "buy",
+        "ecommerce",
+        "checkout"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceShoppingCartFilled",
+      "outline": "SpaceShoppingCartOutline"
+    },
+    {
+      "id": "chart.line.uptrend.xyaxis",
+      "label": "Growth chart",
+      "group": "Money and charts",
+      "keywords": [
+        "chart",
+        "growth",
+        "analytics",
+        "trend",
+        "stats"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceGrowthChartFilled",
+      "outline": "SpaceGrowthChartOutline"
+    },
+    {
+      "id": "chart.bar.fill",
+      "label": "Bar chart",
+      "group": "Money and charts",
+      "keywords": [
+        "chart",
+        "bar",
+        "analytics",
+        "stats",
+        "metrics"
+      ],
+      "width": 17,
+      "height": 16,
+      "filled": "SpaceBarChartFilled",
+      "outline": "SpaceBarChartOutline"
+    },
+    {
+      "id": "chart.pie.fill",
+      "label": "Pie chart",
+      "group": "Money and charts",
+      "keywords": [
+        "chart",
+        "pie",
+        "analytics",
+        "stats",
+        "share"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePieChartFilled",
+      "outline": "SpacePieChartOutline"
+    },
+    {
+      "id": "percent",
+      "label": "Percent",
+      "group": "Money and charts",
+      "keywords": [
+        "percent",
+        "discount",
+        "rate",
+        "sale",
+        "ratio"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePercentFilled",
+      "outline": "SpacePercentOutline"
+    },
+    {
+      "id": "heart",
+      "label": "Heart",
+      "group": "Health and food",
+      "keywords": [
+        "heart",
+        "love",
+        "favorite",
+        "outline",
+        "like",
+        "heart.fill",
+        "health"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceHeartFilled",
+      "outline": "SpaceHeartOutline"
+    },
+    {
+      "id": "cross.fill",
+      "label": "Medical cross",
+      "group": "Health and food",
+      "keywords": [
+        "health",
+        "medical",
+        "cross",
+        "hospital",
+        "aid"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMedicalCrossFilled",
+      "outline": "SpaceMedicalCrossOutline"
+    },
+    {
+      "id": "pills.fill",
+      "label": "Pills",
+      "group": "Health and food",
+      "keywords": [
+        "pills",
+        "medicine",
+        "health",
+        "drug",
+        "pharmacy"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePillsFilled",
+      "outline": "SpacePillsOutline"
+    },
+    {
+      "id": "bandage.fill",
+      "label": "Bandage",
+      "group": "Health and food",
+      "keywords": [
+        "bandage",
+        "aid",
+        "fix",
+        "heal",
+        "patch"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBandageFilled",
+      "outline": "SpaceBandageOutline"
+    },
+    {
+      "id": "cup.and.saucer.fill",
+      "label": "Cup and saucer",
+      "group": "Health and food",
+      "keywords": [
+        "coffee",
+        "tea",
+        "cup",
+        "cafe",
+        "drink"
+      ],
+      "width": 18,
+      "height": 16,
+      "filled": "SpaceCupAndSaucerFilled",
+      "outline": "SpaceCupAndSaucerOutline"
+    },
+    {
+      "id": "mug.fill",
+      "label": "Mug",
+      "group": "Health and food",
+      "keywords": [
+        "mug",
+        "coffee",
+        "tea",
+        "drink",
+        "cup"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMugFilled",
+      "outline": "SpaceMugOutline"
+    },
+    {
+      "id": "fork.knife",
+      "label": "Fork and knife",
+      "group": "Health and food",
+      "keywords": [
+        "food",
+        "eat",
+        "restaurant",
+        "meal",
+        "dining"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceForkAndKnifeFilled",
+      "outline": "SpaceForkAndKnifeOutline"
+    },
+    {
+      "id": "birthday.cake.fill",
+      "label": "Birthday cake",
+      "group": "Health and food",
+      "keywords": [
+        "cake",
+        "birthday",
+        "party",
+        "celebrate",
+        "dessert"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBirthdayCakeFilled",
+      "outline": "SpaceBirthdayCakeOutline"
+    },
+    {
+      "id": "leaf.fill",
+      "label": "Leaf",
+      "group": "Nature and weather",
+      "keywords": [
+        "leaf",
+        "nature",
+        "eco",
+        "green",
+        "plant"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLeafFilled",
+      "outline": "SpaceLeafOutline"
+    },
+    {
+      "id": "tree.fill",
+      "label": "Tree",
+      "group": "Nature and weather",
+      "keywords": [
+        "tree",
+        "nature",
+        "forest",
+        "green",
+        "plant"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTreeFilled",
+      "outline": "SpaceTreeOutline"
+    },
+    {
+      "id": "ladybug.fill",
+      "label": "Ladybug",
+      "group": "Nature and weather",
+      "keywords": [
+        "bug",
+        "ladybug",
+        "insect",
+        "debug",
+        "issue"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLadybugFilled",
+      "outline": "SpaceLadybugOutline"
+    },
+    {
+      "id": "fish.fill",
+      "label": "Fish",
+      "group": "Nature and weather",
+      "keywords": [
+        "fish",
+        "animal",
+        "sea",
+        "aquarium",
+        "swim"
+      ],
+      "width": 19,
+      "height": 16,
+      "filled": "SpaceFishFilled",
+      "outline": "SpaceFishOutline"
+    },
+    {
+      "id": "bird.fill",
+      "label": "Bird",
+      "group": "Nature and weather",
+      "keywords": [
+        "bird",
+        "animal",
+        "tweet",
+        "fly",
+        "nature"
+      ],
+      "width": 16,
+      "height": 17,
+      "filled": "SpaceBirdFilled",
+      "outline": "SpaceBirdOutline"
+    },
+    {
+      "id": "pawprint.fill",
+      "label": "Paw print",
+      "group": "Nature and weather",
+      "keywords": [
+        "paw",
+        "pet",
+        "animal",
+        "dog",
+        "cat"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePawPrintFilled",
+      "outline": "SpacePawPrintOutline"
+    },
+    {
+      "id": "sun.max.fill",
+      "label": "Sun",
+      "group": "Nature and weather",
+      "keywords": [
+        "sun",
+        "day",
+        "light",
+        "weather",
+        "bright"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSunFilled",
+      "outline": "SpaceSunOutline"
+    },
+    {
+      "id": "moon.fill",
+      "label": "Moon",
+      "group": "Nature and weather",
+      "keywords": [
+        "moon",
+        "night",
+        "dark",
+        "sleep",
+        "dim"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMoonFilled",
+      "outline": "SpaceMoonOutline"
+    },
+    {
+      "id": "moon.stars.fill",
+      "label": "Moon and stars",
+      "group": "Nature and weather",
+      "keywords": [
+        "moon",
+        "night",
+        "stars",
+        "sky",
+        "dream"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMoonAndStarsFilled",
+      "outline": "SpaceMoonAndStarsOutline"
+    },
+    {
+      "id": "cloud.rain.fill",
+      "label": "Rain cloud",
+      "group": "Nature and weather",
+      "keywords": [
+        "rain",
+        "weather",
+        "cloud",
+        "wet",
+        "storm"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceRainCloudFilled",
+      "outline": "SpaceRainCloudOutline"
+    },
+    {
+      "id": "cloud.bolt.fill",
+      "label": "Thunderstorm",
+      "group": "Nature and weather",
+      "keywords": [
+        "storm",
+        "thunder",
+        "lightning",
+        "weather",
+        "cloud"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceThunderstormFilled",
+      "outline": "SpaceThunderstormOutline"
+    },
+    {
+      "id": "snowflake",
+      "label": "Snowflake",
+      "group": "Nature and weather",
+      "keywords": [
+        "snow",
+        "cold",
+        "winter",
+        "freeze",
+        "ice"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSnowflakeFilled",
+      "outline": "SpaceSnowflakeOutline"
+    },
+    {
+      "id": "bolt.fill",
+      "label": "Lightning bolt",
+      "group": "Nature and weather",
+      "keywords": [
+        "bolt",
+        "energy",
+        "power",
+        "fast",
+        "lightning"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLightningBoltFilled",
+      "outline": "SpaceLightningBoltOutline"
+    },
+    {
+      "id": "flame.fill",
+      "label": "Flame",
+      "group": "Nature and weather",
+      "keywords": [
+        "fire",
+        "flame",
+        "hot",
+        "trending",
+        "burn"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceFlameFilled",
+      "outline": "SpaceFlameOutline"
+    },
+    {
+      "id": "drop.fill",
+      "label": "Water drop",
+      "group": "Nature and weather",
+      "keywords": [
+        "drop",
+        "water",
+        "liquid",
+        "ink",
+        "rain"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWaterDropFilled",
+      "outline": "SpaceWaterDropOutline"
+    },
+    {
+      "id": "bell.fill",
+      "label": "Bell",
+      "group": "Everyday symbols",
+      "keywords": [
+        "bell",
+        "notification",
+        "alert",
+        "reminder",
+        "ring"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBellFilled",
+      "outline": "SpaceBellOutline"
+    },
+    {
+      "id": "tag.fill",
+      "label": "Price tag",
+      "group": "Everyday symbols",
+      "keywords": [
+        "tag",
+        "label",
+        "category",
+        "price",
+        "mark"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpacePriceTagFilled",
+      "outline": "SpacePriceTagOutline"
+    },
+    {
+      "id": "tag",
+      "label": "Tag",
+      "group": "Everyday symbols",
+      "keywords": [
+        "tag",
+        "label",
+        "category",
+        "outline",
+        "mark"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTagFilled",
+      "outline": "SpaceTagOutline"
+    },
+    {
+      "id": "lock.fill",
+      "label": "Lock",
+      "group": "Everyday symbols",
+      "keywords": [
+        "lock",
+        "secure",
+        "private",
+        "closed",
+        "security"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLockFilled",
+      "outline": "SpaceLockOutline"
+    },
+    {
+      "id": "lock.open.fill",
+      "label": "Unlock",
+      "group": "Everyday symbols",
+      "keywords": [
+        "unlock",
+        "open",
+        "access",
+        "unlocked",
+        "security"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceUnlockFilled",
+      "outline": "SpaceUnlockOutline"
+    },
+    {
+      "id": "key.fill",
+      "label": "Key",
+      "group": "Everyday symbols",
+      "keywords": [
+        "key",
+        "password",
+        "access",
+        "secret",
+        "auth"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceKeyFilled",
+      "outline": "SpaceKeyOutline"
+    },
+    {
+      "id": "shield.fill",
+      "label": "Shield",
+      "group": "Everyday symbols",
+      "keywords": [
+        "shield",
+        "security",
+        "protect",
+        "safe",
+        "defense"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceShieldFilled",
+      "outline": "SpaceShieldOutline"
+    },
+    {
+      "id": "checkmark.shield.fill",
+      "label": "Verified",
+      "group": "Everyday symbols",
+      "keywords": [
+        "secure",
+        "verified",
+        "shield",
+        "safe",
+        "trusted"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceVerifiedFilled",
+      "outline": "SpaceVerifiedOutline"
+    },
+    {
+      "id": "exclamationmark.triangle.fill",
+      "label": "Warning",
+      "group": "Everyday symbols",
+      "keywords": [
+        "warning",
+        "alert",
+        "caution",
+        "error",
+        "danger"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceWarningFilled",
+      "outline": "SpaceWarningOutline"
+    },
+    {
+      "id": "lightbulb.fill",
+      "label": "Light bulb",
+      "group": "Everyday symbols",
+      "keywords": [
+        "idea",
+        "light",
+        "bulb",
+        "tip",
+        "insight"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLightBulbFilled",
+      "outline": "SpaceLightBulbOutline"
+    },
+    {
+      "id": "magnifyingglass",
+      "label": "Search",
+      "group": "Everyday symbols",
+      "keywords": [
+        "search",
+        "find",
+        "zoom",
+        "look",
+        "magnify"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceSearchFilled",
+      "outline": "SpaceSearchOutline"
+    },
+    {
+      "id": "trash.fill",
+      "label": "Trash",
+      "group": "Everyday symbols",
+      "keywords": [
+        "trash",
+        "delete",
+        "remove",
+        "bin",
+        "discard"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceTrashFilled",
+      "outline": "SpaceTrashOutline"
+    },
+    {
+      "id": "wand.and.stars",
+      "label": "Magic wand",
+      "group": "Everyday symbols",
+      "keywords": [
+        "magic",
+        "wand",
+        "auto",
+        "generate",
+        "ai"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceMagicWandFilled",
+      "outline": "SpaceMagicWandOutline"
+    },
+    {
+      "id": "gift.fill",
+      "label": "Gift",
+      "group": "Everyday symbols",
+      "keywords": [
+        "gift",
+        "present",
+        "reward",
+        "surprise",
+        "box"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceGiftFilled",
+      "outline": "SpaceGiftOutline"
+    },
+    {
+      "id": "balloon.fill",
+      "label": "Balloon",
+      "group": "Everyday symbols",
+      "keywords": [
+        "balloon",
+        "party",
+        "celebrate",
+        "fun",
+        "birthday"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceBalloonFilled",
+      "outline": "SpaceBalloonOutline"
+    },
+    {
+      "id": "hand.raised.fill",
+      "label": "Raised hand",
+      "group": "Everyday symbols",
+      "keywords": [
+        "stop",
+        "hand",
+        "raise",
+        "privacy",
+        "block"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceRaisedHandFilled",
+      "outline": "SpaceRaisedHandOutline"
+    },
+    {
+      "id": "square.grid.2x2.fill",
+      "label": "Grid",
+      "group": "Everyday symbols",
+      "keywords": [
+        "grid",
+        "apps",
+        "dashboard",
+        "tiles",
+        "layout"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceGridFilled",
+      "outline": "SpaceGridOutline"
+    },
+    {
+      "id": "enso.grid.diamond",
+      "label": "Grid with diamond",
+      "group": "Everyday symbols",
+      "keywords": [
+        "grid",
+        "alt",
+        "tilted",
+        "tile",
+        "offset",
+        "corner"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceGridWithDiamondFilled",
+      "outline": "SpaceGridWithDiamondOutline"
+    },
+    {
+      "id": "bolt",
+      "label": "Lightning",
+      "group": "Everyday symbols",
+      "keywords": [
+        "bolt",
+        "energy",
+        "power",
+        "flash",
+        "outline"
+      ],
+      "width": 16,
+      "height": 16,
+      "filled": "SpaceLightningFilled",
+      "outline": "SpaceLightningOutline"
+    }
+  ]
+}

@@ -54,15 +54,14 @@ struct TerminalCommands: Commands {
             Divider()
 
             Button("New Terminal") {
-                store.createSessionInheritingWorkingDirectory()
+                store.createLooseSession()
             }
             .keyboardShortcut("n", modifiers: .command)
 
-            // Escape hatch (#28): ⌘N follows the active tab into its folder,
-            // so ⌥⌘N stays the deliberate way to make a top-level tab. Still
-            // continues in the active tab's working directory.
-            Button("New Top-Level Terminal") {
-                store.createSession(workingDirectory: store.selectedSession?.workingDirectory)
+            // "Another terminal for this project" (#28): follows the active
+            // tab into its folder. ⌘N always makes a loose tab.
+            Button("New Terminal in Current Folder") {
+                store.createSessionInheritingWorkingDirectory()
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
 
@@ -124,7 +123,7 @@ struct TerminalCommands: Commands {
             #if ENSO_DEVTOOLS
             // Dev-only (Debug / Next builds), and only with Settings ›
             // Developer tools on — removed, not disabled, so the shortcut
-            // can't fire. ⌥⌘P is taken by Pin Tab, so the bar toggles on ⇧⌥⌘P.
+            // can't fire.
             if perfBar.isEnabled {
                 Button(perfBar.toggleTitle) {
                     perfBar.toggleVisibility()
@@ -135,18 +134,7 @@ struct TerminalCommands: Commands {
         }
 
         CommandMenu("Tab") {
-            Button(pinTitle) {
-                guard let selection = store.selection else { return }
-                if store.isPinned(selection) {
-                    store.unpin([selection], inSpace: store.activeSpaceID)
-                } else {
-                    store.pin([selection], inSpace: store.activeSpaceID)
-                }
-            }
-            .keyboardShortcut("p", modifiers: [.command, .option])
-            .disabled(store.selection == nil)
-
-            // ⌘W closes outright, pinned or not — the keyboard gesture
+            // ⌘W closes outright — the keyboard gesture
             // means "close" everywhere else on the Mac. Sleep stays on the
             // row affordance, context menu, and palette.
             Button("Close Tab") {
@@ -215,13 +203,6 @@ struct TerminalCommands: Commands {
     private var focusedSurface: GhosttySurfaceView? {
         guard let selection = store.selection else { return nil }
         return GhosttySurfaceManager.shared.existingView(for: selection)
-    }
-
-    private var pinTitle: String {
-        guard let selection = store.selection, store.isPinned(selection) else {
-            return "Pin Tab"
-        }
-        return "Unpin Tab"
     }
 
 }

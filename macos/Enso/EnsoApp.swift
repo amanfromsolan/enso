@@ -147,6 +147,11 @@ struct EnsoApp: App {
         let store = TerminalSessionStore()
         _sessionStore = StateObject(wrappedValue: store)
         AgentShimInstaller.installIfNeeded()
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
+            DispatchQueue.global(qos: .utility).async {
+                TerminalDrop().removeExpiredCopies()
+            }
+        }.fire()
         // Bootstrap resolves restorability on a background task (transcript
         // reads and rollout scans must not block the first render), and
         // until it lands the eager sweep sees no candidates — so when it
@@ -161,7 +166,8 @@ struct EnsoApp: App {
         // read-only and must not collect anything against a view it knows
         // is partial.
         AgentSessionStore.shared.bootstrap(
-            knownTabIDs: Set(store.sessions.map(\.id)),
+            // Archived tabs too: their conversations come back with them.
+            knownTabIDs: Set(store.knownSessions.map(\.id)),
             collectingOrphans: !store.isStateReadOnly
         )
 
@@ -220,7 +226,11 @@ struct EnsoApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(store: sessionStore)
-                .frame(minWidth: 920, minHeight: 560)
+                // Narrow enough to sit beside another window: just under
+                // 40% of a 14-inch MacBook's 1512pt default width. The
+                // sidebar stays put at any width; hiding it is the user's
+                // call.
+                .frame(minWidth: 580, minHeight: 560)
                 .onAppear {
                     TabAutoNamer.shared.configure(store: sessionStore)
                     ServiceProvider.shared.attach(store: sessionStore)
@@ -230,6 +240,11 @@ struct EnsoApp: App {
                     // After the first render pass has hosted the selected
                     // tab's surface, warm the rest (#45).
                     sessionStore.eagerlyRestoreAgentSessions()
+                    EnsoServerEvents.shared.start(store: sessionStore)
+                    SidebarCLI.start(store: sessionStore)
+                    #if ENSO_DEVTOOLS
+                    BoxTabs.runLaunchArguments(store: sessionStore)
+                    #endif
                 }
         }
         .windowStyle(.hiddenTitleBar)

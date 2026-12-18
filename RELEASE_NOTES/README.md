@@ -9,14 +9,16 @@ becomes, verbatim:
 
 ## Format (strict — validated by `script/release_notes.py`)
 
-Exactly two constructs are allowed; anything else fails the release:
+Use headings and bullets. A standalone line of prose becomes a paragraph:
 
 ```markdown
 ## New
-- One change per bullet, written as a plain sentence.
+- Run `enso sidebar` to see your workspace.
 
 ## Improved
 - Another change.
+
+Suggested by [@someone](https://github.com/someone).
 
 ## Fixed
 - Another change.
@@ -24,12 +26,15 @@ Exactly two constructs are allowed; anything else fails the release:
 
 Rejected by the validator:
 
-- prose outside a `- ` bullet
 - bullets before the first `## Section`
 - nested lists or multi-line bullets
-- inline markdown — `**bold**`, `[links](…)`, backtick code — the in-app
-  sheet renders plain text, so these would show as literal characters
+- bold text, malformed links, or unmatched backticks
 - empty sections or empty bullets
+
+Bullets and paragraphs support links and inline code. Write Enso for the app
+and put the full terminal command in backticks, including any flags, as in
+`enso sidebar --help`. Use the same style for shortcuts and literal settings.
+Keep section titles plain.
 
 Section names are free-form (they render as small-caps headers in-app),
 but the convention is **New, Improved, Fixed**, in that order, skipping

@@ -135,7 +135,7 @@ enum CloseConfirmation {
     /// close alert uses; nil when it has nothing live or saved to lose.
     static func spaceStakeWarning(_ store: TerminalSessionStore, _ spaceID: SidebarSpace.ID) -> String? {
         guard let space = store.spaces.first(where: { $0.id == spaceID }) else { return nil }
-        let ids = Set(space.sessions.map(\.id))
+        let ids = Set((space.sessions + space.archivedSessions).map(\.id))
         guard let stake = stake(store, sessionIDs: ids) else { return nil }
         return informativeText(for: stake, subject: .space, plural: ids.count > 1)
     }

@@ -71,15 +71,9 @@ struct SidebarFlatRow: Equatable, Identifiable {
         case tab
     }
 
-    enum Zone: Equatable {
-        case pinned
-        case ephemeral
-    }
-
     let id: UUID
     let kind: Kind
     let parentFolderID: TerminalFolder.ID?
-    let zone: Zone
     /// The split container this row is a member of, when it renders inside
     /// a split group's run; the resolver treats a run as one unit for tabs
     /// dragged in from outside it.
@@ -117,8 +111,7 @@ func flattenSidebar(
     func appendItems(
         _ items: [SidebarPinnedItem],
         parentFolderID: TerminalFolder.ID?,
-        depth: Int,
-        zone: SidebarFlatRow.Zone
+        depth: Int
     ) {
         let directTabs = items.compactMap { item -> TerminalSession? in
             if case .tab(let session) = item { return session }
@@ -132,7 +125,7 @@ func flattenSidebar(
                 guard let container = containerOf(session.id) else {
                     rows.append(SidebarFlatRow(
                         id: session.id, kind: .tab, parentFolderID: parentFolderID,
-                        zone: zone, splitContainerID: nil, depth: depth
+                        splitContainerID: nil, depth: depth
                     ))
                     continue
                 }
@@ -140,7 +133,7 @@ func flattenSidebar(
                     consumed.insert(member.id)
                     rows.append(SidebarFlatRow(
                         id: member.id, kind: .tab, parentFolderID: parentFolderID,
-                        zone: zone, splitContainerID: container.id, depth: depth
+                        splitContainerID: container.id, depth: depth
                     ))
                 }
             case .folder(let folder):
@@ -148,11 +141,11 @@ func flattenSidebar(
                 rows.append(SidebarFlatRow(
                     id: folder.id, kind: .folder(collapsed: collapsed),
                     parentFolderID: parentFolderID,
-                    zone: zone, splitContainerID: nil, depth: depth
+                    splitContainerID: nil, depth: depth
                 ))
                 if !collapsed {
                     appendItems(
-                        folder.items, parentFolderID: folder.id, depth: depth + 1, zone: zone
+                        folder.items, parentFolderID: folder.id, depth: depth + 1
                     )
                 } else if let selection, folder.allSessions.contains(where: { $0.id == selection }) {
                     // The selection peeks out of a collapsed folder no
@@ -161,18 +154,14 @@ func flattenSidebar(
                     // carries no run membership.
                     rows.append(SidebarFlatRow(
                         id: selection, kind: .tab, parentFolderID: folder.id,
-                        zone: zone, splitContainerID: nil, depth: depth + 1
+                        splitContainerID: nil, depth: depth + 1
                     ))
                 }
             }
         }
     }
 
-    appendItems(space.pinnedItems, parentFolderID: nil, depth: 0, zone: .pinned)
-    appendItems(
-        space.ephemeralSessions.map(SidebarPinnedItem.tab),
-        parentFolderID: nil, depth: 0, zone: .ephemeral
-    )
+    appendItems(space.pinnedItems, parentFolderID: nil, depth: 0)
     return rows
 }
 
@@ -188,8 +177,8 @@ enum SidebarDropTarget: Equatable {
     /// the top level for a top-level folder, inside the parent folder for
     /// a nested one.
     case insertLooseBefore(TerminalFolder.ID)
-    /// A loose pinned tab at the end of the pinned zone.
-    case appendToPinned
+    /// A loose tab at the end of the list.
+    case appendToEnd
     /// Appended at the end of the folder's children; the folder may nest
     /// at any depth. Also used by folder payloads for the trailing gap of
     /// an expanded folder (the dragged folder nests as its last child).
@@ -199,11 +188,10 @@ enum SidebarDropTarget: Equatable {
     /// payloads this is the nesting drop: the dragged folder becomes the
     /// target's last child.
     case intoFolder(TerminalFolder.ID)
-    case appendToEphemeral
     // Folder payloads. The anchor is any item — tab or folder, at any
     // depth — since folders interleave freely with tabs and nest.
     case insertFolderBefore(UUID)
-    /// At the end of the space's top-level pinned items.
+    /// At the end of the space's top-level items.
     case appendFolder
 }
 
@@ -252,11 +240,11 @@ struct SidebarDropResolver {
         let frame: CGRect
     }
 
+    /// One list: a position under the last row is the end of it, and
+    /// nothing else.
     private let pinnedRows: [FramedRow]
-    private let ephemeralRows: [FramedRow]
-    private let dividerFrame: CGRect?
-    /// Pointer above this Y belongs to the pinned zone, below to ephemeral.
-    private let zoneBoundaryY: CGFloat
+    /// Where the list ends, for a landing line when it has no rows.
+    private let listEndFrame: CGRect?
 
     /// Child rows sit 10pt in from their folder, per nesting level; used
     /// to synthesize a child-depth line under a folder row with no visible
@@ -267,25 +255,11 @@ struct SidebarDropResolver {
     /// old indicator style.
     private static let lineInset: CGFloat = 4
 
-    init(rows: [SidebarFlatRow], rowFrames: [UUID: CGRect], dividerFrame: CGRect?) {
-        let framed = rows.compactMap { row in
+    init(rows: [SidebarFlatRow], rowFrames: [UUID: CGRect], listEndFrame: CGRect?) {
+        pinnedRows = rows.compactMap { row in
             rowFrames[row.id].map { FramedRow(row: row, frame: $0) }
         }
-        pinnedRows = framed.filter { $0.row.zone == .pinned }
-        ephemeralRows = framed.filter { $0.row.zone == .ephemeral }
-        self.dividerFrame = dividerFrame
-
-        if let dividerFrame {
-            zoneBoundaryY = dividerFrame.midY
-        } else if let lastPinned = pinnedRows.last, let firstEphemeral = ephemeralRows.first {
-            zoneBoundaryY = (lastPinned.frame.maxY + firstEphemeral.frame.minY) / 2
-        } else if let firstEphemeral = ephemeralRows.first {
-            zoneBoundaryY = firstEphemeral.frame.minY
-        } else if let lastPinned = pinnedRows.last {
-            zoneBoundaryY = lastPinned.frame.maxY
-        } else {
-            zoneBoundaryY = 0
-        }
+        self.listEndFrame = listEndFrame
     }
 
     /// `horizontalDelta` is the pointer's X travel since the drag entered
@@ -305,9 +279,7 @@ struct SidebarDropResolver {
                 at: location, draggedFolder: id, horizontalDelta: horizontalDelta
             )
         case .tabs(let ids):
-            var proposal = location.y < zoneBoundaryY
-                ? pinnedTabProposal(at: location, horizontalDelta: horizontalDelta)
-                : ephemeralTabProposal(y: location.y)
+            var proposal = pinnedTabProposal(at: location, horizontalDelta: horizontalDelta)
             proposal = snappingToSplitRunBoundary(
                 proposal, y: location.y, horizontalDelta: horizontalDelta, draggedIDs: Set(ids)
             )
@@ -336,8 +308,7 @@ struct SidebarDropResolver {
         draggedIDs: Set<TerminalSession.ID>
     ) -> SidebarDropProposal {
         guard case .insertBefore(let anchorID) = proposal.target else { return proposal }
-        let isPinned = pinnedRows.contains { $0.row.id == anchorID }
-        let zone = isPinned ? pinnedRows : ephemeralRows
+        let zone = pinnedRows
         guard let index = zone.firstIndex(where: { $0.row.id == anchorID }),
               let containerID = zone[index].row.splitContainerID else { return proposal }
 
@@ -362,54 +333,21 @@ struct SidebarDropResolver {
                 indicator: line(at: zone[start].frame.minY, spanning: zone[start].frame)
             )
         }
-        if isPinned {
-            // The pinned gap logic already knows what follows the run — a
-            // sibling row, a folder edge, or the end of the zone.
-            return tabGapProposal(after: end, horizontalDelta: horizontalDelta)
-        }
-        if end + 1 < zone.count {
-            return SidebarDropProposal(
-                target: .insertBefore(zone[end + 1].row.id),
-                indicator: line(at: zone[end + 1].frame.minY, spanning: zone[end + 1].frame)
-            )
-        }
-        return SidebarDropProposal(
-            target: .appendToEphemeral,
-            indicator: line(at: zone[end].frame.maxY, spanning: zone[end].frame)
-        )
+        // The gap logic already knows what follows the run — a sibling
+        // row, a folder edge, or the end of the list.
+        return tabGapProposal(after: end, horizontalDelta: horizontalDelta)
     }
 
     // MARK: Tabs
-
-    private func ephemeralTabProposal(y: CGFloat) -> SidebarDropProposal {
-        if let hit = ephemeralRows.first(where: { y < $0.frame.midY }) {
-            return SidebarDropProposal(
-                target: .insertBefore(hit.row.id),
-                indicator: line(at: hit.frame.minY, spanning: hit.frame)
-            )
-        }
-        if let last = ephemeralRows.last {
-            return SidebarDropProposal(
-                target: .appendToEphemeral,
-                indicator: line(at: last.frame.maxY, spanning: last.frame)
-            )
-        }
-        // Empty ephemeral list: the landing line hugs the divider.
-        let anchor = dividerFrame ?? .zero
-        return SidebarDropProposal(
-            target: .appendToEphemeral,
-            indicator: line(at: anchor.maxY, spanning: anchor)
-        )
-    }
 
     private func pinnedTabProposal(at location: CGPoint, horizontalDelta: CGFloat) -> SidebarDropProposal {
         let y = location.y
         guard let index = pinnedRows.firstIndex(where: { y < $0.frame.maxY }) else {
             // Below every pinned row: the end of the zone.
             guard !pinnedRows.isEmpty else {
-                let anchor = dividerFrame ?? .zero
+                let anchor = listEndFrame ?? .zero
                 return SidebarDropProposal(
-                    target: .appendToPinned,
+                    target: .appendToEnd,
                     indicator: line(at: anchor.minY, spanning: anchor)
                 )
             }
@@ -580,7 +518,7 @@ struct SidebarDropResolver {
                 target: .appendToFolder(parent), indicator: slot.indicator
             )
         }
-        return SidebarDropProposal(target: .appendToPinned, indicator: slot.indicator)
+        return SidebarDropProposal(target: .appendToEnd, indicator: slot.indicator)
     }
 
     // MARK: Folders
@@ -597,13 +535,11 @@ struct SidebarDropResolver {
         draggedFolder: TerminalFolder.ID,
         horizontalDelta: CGFloat
     ) -> SidebarDropResolution {
-        // Folders are pinned-only.
-        guard location.y < zoneBoundaryY else { return .invalid }
         let y = location.y
 
         guard !pinnedRows.isEmpty else {
-            // Empty pinned zone: the only slot is the zone itself.
-            let anchor = dividerFrame ?? .zero
+            // An empty list: the only slot is the list itself.
+            let anchor = listEndFrame ?? .zero
             return .proposal(SidebarDropProposal(
                 target: .appendFolder,
                 indicator: line(at: anchor.minY, spanning: anchor)
@@ -738,7 +674,7 @@ struct SidebarDropResolver {
         switch target {
         case .insertBefore(let anchor):
             if draggedIDs.contains(anchor) { return true }
-            let zone = ephemeralRows.contains(where: { $0.row.id == anchor }) ? ephemeralRows : pinnedRows
+            let zone = pinnedRows
             guard let anchorIndex = zone.firstIndex(where: { $0.row.id == anchor }) else { return false }
             return draggedFillSlot(
                 endingAt: anchorIndex - 1, in: zone,
@@ -763,13 +699,9 @@ struct SidebarDropResolver {
             return draggedFillSlot(
                 endingAt: lastChildIndex, in: pinnedRows, container: folderID, draggedIDs: draggedIDs
             )
-        case .appendToPinned:
+        case .appendToEnd:
             return draggedFillSlot(
                 endingAt: pinnedRows.count - 1, in: pinnedRows, container: nil, draggedIDs: draggedIDs
-            )
-        case .appendToEphemeral:
-            return draggedFillSlot(
-                endingAt: ephemeralRows.count - 1, in: ephemeralRows, container: nil, draggedIDs: draggedIDs
             )
         default:
             return false

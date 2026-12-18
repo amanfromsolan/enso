@@ -17,7 +17,7 @@ final class GhosttySurfaceManager {
 
     private init() {}
 
-    func view(for session: TerminalSession, fontSize: Float? = nil) -> GhosttySurfaceView {
+    func view(for session: TerminalSession, fontSize: Float? = nil, command: String? = nil) -> GhosttySurfaceView {
         if let existing = views[session.id] {
             return existing
         }
@@ -37,7 +37,7 @@ final class GhosttySurfaceManager {
         // shell among the app's descendants (libghostty never exposes the
         // shell pid).
         var environment = agentStore.spawnEnvironment(forTab: session.id)
-        var initialInput = restore.map {
+        var initialInput = command ?? restore.map {
             agentStore.resumeInput(for: $0, currentWorkingDirectory: session.workingDirectory)
         }
         #if ENSO_DEVTOOLS
@@ -46,10 +46,14 @@ final class GhosttySurfaceManager {
         }
         #endif
         environment[ForegroundProcessResolver.sessionMarkerKey] = ForegroundProcessResolver.marker(forTab: session.id)
+        // The attach script knows whether it created a shell or found a
+        // live program. Only the former gets a restore. `send` adds Return.
+        environment[EnsoServer.restoreKey] = initialInput?.trimmingCharacters(in: .newlines)
+        environment.merge(EnsoServer.environment(for: session)) { _, box in box }
         let view = GhosttySurfaceView(
             workingDirectory: session.workingDirectory,
             environmentVariables: environment,
-            initialInput: initialInput,
+            command: EnsoServer.attachCommand(),
             fontSize: fontSize
         )
         views[session.id] = view

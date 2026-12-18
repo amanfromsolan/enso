@@ -21,9 +21,9 @@ struct SidebarView: View {
     // icons, and tints drop toward grey while the window isn't key.
     private var isWindowInactive: Bool { controlActiveState == .inactive }
 
-    /// With no update card the pager reaches the window's bottom so rows pass
-    /// under the bar's glass. A card sits above the bar instead, and the pager
-    /// stops above the card.
+    /// With no update card the pager reaches the window's bottom and fades
+    /// out above the spaces' icons. A card sits above those instead, and the
+    /// pager stops above the card.
     private var pagerRunsUnderFooter: Bool { updateController.phase == .idle }
 
     var body: some View {
@@ -34,8 +34,7 @@ struct SidebarView: View {
                 Color.clear.frame(height: SidebarChromeMetrics.footerHeight)
             }
         }
-        // Down here rather than on the column: on an ancestor of the glass
-        // controls, these two would flatten it.
+        // The chrome below dims itself.
         .saturation(isWindowInactive ? 0 : 1)
         .opacity(isWindowInactive ? 0.6 : 1)
         // Clear space for the traffic lights and the top line.
@@ -84,6 +83,7 @@ struct SidebarView: View {
             spaces: store.spaces,
             activeSpaceID: store.activeSpaceID,
             pageWidth: pageWidth,
+            fadesAtFoot: pagerRunsUnderFooter,
             onEditSpace: { spaceEditor = .edit($0) }
         )
         .frame(width: pageWidth)
@@ -100,7 +100,7 @@ struct SidebarView: View {
                 }
             )
             // The capture owns horizontal scrolls over its bounds; it must
-            // stop short of the bar or it would steal them from the pill.
+            // stop short of the foot or it would steal them from the icons.
             .padding(.bottom, pagerRunsUnderFooter ? SidebarChromeMetrics.footerHeight : 0)
         )
         .overlay(alignment: .trailing) {
@@ -148,22 +148,12 @@ struct SidebarView: View {
 
 // MARK: - Pager
 
-/// The slide's feel. The swipe tuner overrides these in dev tools builds.
+/// The slide's feel.
 enum SlideTuning {
     static let bounce: CGFloat = 0.12
-    static let defaultDuration: TimeInterval = 0.25
-    static let defaultFade: CGFloat = 0.30
-    static let defaultBlur: CGFloat = 0
-
-    #if ENSO_DEVTOOLS
-    static var duration: TimeInterval { SwipeTuner.shared.duration }
-    static var fade: CGFloat { SwipeTuner.shared.fadePercent / 100 }
-    static var blur: CGFloat { SwipeTuner.shared.blur }
-    #else
-    static var duration: TimeInterval { defaultDuration }
-    static var fade: CGFloat { defaultFade }
-    static var blur: CGFloat { defaultBlur }
-    #endif
+    static let duration: TimeInterval = 0.25
+    static let fade: CGFloat = 0.30
+    static let blur: CGFloat = 0
 }
 
 /// Moves the space pages as one Core Animation layer, so neither a swipe nor
@@ -637,6 +627,12 @@ private final class SpacePagerView: NSView {
     /// True while fingers are down: the page under the pointer is moving with
     /// them, so a click has nothing reliable to land on.
     var ignoresClicks = false
+    /// The list fades out above the spaces' icons. A mask, because nothing
+    /// painted over a translucent sidebar would match it.
+    var fadesAtFoot = true {
+        didSet { if fadesAtFoot != oldValue { updateFade() } }
+    }
+    private let fade = CAGradientLayer()
     private var mouseDownMonitor: Any?
 
     override init(frame: NSRect) {
@@ -682,6 +678,27 @@ private final class SpacePagerView: NSView {
     override func layout() {
         super.layout()
         pager?.layoutPages()
+        updateFade()
+    }
+
+    private func updateFade() {
+        guard fadesAtFoot, bounds.height > 0 else {
+            layer?.mask = nil
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // This view isn't flipped: zero is the bottom.
+        fade.startPoint = CGPoint(x: 0.5, y: 0)
+        fade.endPoint = CGPoint(x: 0.5, y: 1)
+        fade.colors = [CGColor.clear, CGColor.black]
+        fade.locations = [
+            NSNumber(value: SidebarChromeMetrics.listFadeEnd / bounds.height),
+            NSNumber(value: SidebarChromeMetrics.listFadeStart / bounds.height),
+        ]
+        fade.frame = bounds
+        if layer?.mask !== fade { layer?.mask = fade }
+        CATransaction.commit()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -695,6 +712,7 @@ private struct SpacePagerRepresentable: NSViewRepresentable {
     let spaces: [SidebarSpace]
     let activeSpaceID: SidebarSpace.ID
     let pageWidth: CGFloat
+    let fadesAtFoot: Bool
     /// Captured by each page when it's built. Pages only rebuild when their
     /// space changes, so a fresh closure here costs nothing; the old one
     /// writes through the same binding.
@@ -712,6 +730,7 @@ private struct SpacePagerRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SpacePagerView, context: Context) {
+        view.fadesAtFoot = fadesAtFoot
         pager.sync(
             spaces: spaces,
             activeSpaceID: activeSpaceID,
@@ -923,6 +942,7 @@ private struct SpacePage: View {
     /// all publish, and each re-render re-asks dormantAgent(forTab:) below.
     @ObservedObject private var agentSessions = AgentSessionStore.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let space: SidebarSpace
     let onEditSpace: (SidebarSpace) -> Void
 
@@ -943,7 +963,7 @@ private struct SpacePage: View {
     /// Row frames in the drop container's coordinate space, collected via
     /// preferences; the resolver hit-tests against these.
     @State private var rowFrames: [UUID: CGRect] = [:]
-    @State private var dividerFrame: CGRect?
+    @State private var listEndFrame: CGRect?
     /// Last drag pointer, viewport-relative, so auto-scroll ticks can keep
     /// the proposal in sync while content slides under a still pointer.
     @State private var pointerInViewport: CGPoint?
@@ -959,34 +979,39 @@ private struct SpacePage: View {
     @State private var renamingFolderID: TerminalFolder.ID?
     @State private var draftFolderTitle = ""
     @FocusState private var folderRenameFocused: Bool
-    @State private var newTabHovered = false
+    /// The folder whose hover button claimed the click being dispatched, so
+    /// the row's own tap doesn't also open or close it.
+    @State private var consumedClickFolderID: TerminalFolder.ID?
     /// The Active list's order while the pointer is over it, so rows don't
     /// reshuffle under the cursor; nil when the pointer is elsewhere.
     @State private var frozenActiveOrder: [TerminalSession.ID]?
 
     var body: some View {
         ScrollView {
-            if store.sidebarViewMode == .active {
-                activeList
-            } else {
-                folderTree
+            Group {
+                if store.sidebarViewMode == .active {
+                    activeList
+                } else {
+                    folderTree
+                }
             }
+            .background(SidebarScrollViewCapture(driver: scrollDriver))
         }
-        // Keeps the overlay scroller clear of the bottom bar's glass.
-        .contentMargins(.bottom, SidebarChromeMetrics.footerHeight, for: .scrollIndicators)
+        // Keeps the overlay scroller clear of the list's fade.
+        .contentMargins(.bottom, SidebarChromeMetrics.listFadeStart, for: .scrollIndicators)
         // On the scroll view, not its content: the scroll view always fills
         // the page, so empty space below a short list gets the menu too.
         // Rows and folder headers carry their own menus, and the innermost
         // menu wins, so this only answers where nothing else does.
         .contextMenu {
-            // The same actions as the menu bar's New Top-Level Terminal
-            // (⌥⌘N) and New Folder (⇧⌘N), so the shortcuts shown here are
-            // the real ones: a top-level tab in this space, continuing in
-            // the selected tab's working directory.
+            // The same actions as the menu bar's New Terminal (⌘N) and New
+            // Folder (⇧⌘N), so the shortcuts shown here are the real ones: a
+            // loose tab in this space, continuing in the selected tab's
+            // working directory.
             Button("New Terminal", systemImage: "plus") {
                 store.createSession(inSpace: space.id, workingDirectory: store.selectedSession?.workingDirectory)
             }
-            .keyboardShortcut("n", modifiers: [.command, .option])
+            .keyboardShortcut("n", modifiers: .command)
             Button("New Folder", systemImage: "folder.badge.plus") {
                 store.createFolder(inSpace: space.id)
             }
@@ -1024,7 +1049,17 @@ private struct SpacePage: View {
                 commitFolderRename(folder)
             }
         }
-        .onChange(of: store.renameRequest) { _, request in
+        .onChange(of: store.sidebarTopRequest) { _, request in
+            guard request?.spaceID == space.id else { return }
+            // Once the list it's about has been laid out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                scrollDriver.scrollToTop()
+            }
+        }
+        // Keyed to this page holding what's to be renamed, not to the
+        // request alone: a folder made a moment ago reaches this page a pass
+        // after the request does, and the sidebar may only now be appearing.
+        .onChange(of: ownRenameRequest, initial: true) { _, request in
             switch request {
             case .session(let id):
                 guard let session = space.sessions.first(where: { $0.id == id }) else { return }
@@ -1050,11 +1085,23 @@ private struct SpacePage: View {
         .spaceTone(from: store.toneDriver)
     }
 
+    /// The store's rename request, when its tab or folder is in this space.
+    private var ownRenameRequest: TerminalSessionStore.RenameRequest? {
+        switch store.renameRequest {
+        case .session(let id):
+            space.sessions.contains { $0.id == id } ? store.renameRequest : nil
+        case .folder(let id):
+            space.pinnedItems.firstFolder(id) != nil ? store.renameRequest : nil
+        case nil:
+            nil
+        }
+    }
+
     private var folderTree: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             pinnedZone
-            zoneDivider
-            ephemeralZone
+            listEnd
+            Spacer(minLength: 120)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
@@ -1067,7 +1114,6 @@ private struct SpacePage: View {
                 .contentShape(Rectangle())
                 .onTapGesture { cancelRenames() }
         )
-        .background(SidebarScrollViewCapture(driver: scrollDriver))
         .overlay(alignment: .topLeading) { dropIndicatorLine }
         .contentShape(Rectangle())
         // One drop target for the whole page: every pointer position
@@ -1079,7 +1125,7 @@ private struct SpacePage: View {
         ))
         .coordinateSpace(name: Self.dropSpaceName)
         .onPreferenceChange(SidebarRowFrameKey.self) { rowFrames = $0 }
-        .onPreferenceChange(SidebarDividerFrameKey.self) { dividerFrame = $0 }
+        .onPreferenceChange(SidebarListEndFrameKey.self) { listEndFrame = $0 }
     }
 
     // MARK: - Active view
@@ -1109,8 +1155,8 @@ private struct SpacePage: View {
         }
         .padding(.horizontal, 10)
         // Unlike the tree, nothing here leaves room for the last row to
-        // scroll out from under the bottom bar.
-        .padding(.bottom, SidebarChromeMetrics.footerHeight)
+        // scroll clear of the fade.
+        .padding(.bottom, SidebarChromeMetrics.listFadeStart)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             Color.clear
@@ -1215,7 +1261,6 @@ private struct SpacePage: View {
         }
         var ids: [UUID] = []
         append(space.pinnedItems, into: &ids)
-        ids.append(contentsOf: space.ephemeralSessions.map(\.id))
         return ids
     }
 
@@ -1347,7 +1392,7 @@ private struct SpacePage: View {
             splitGroup(containerID, members)
         case .folder:
             // displayEntry routes folders to folderSection before this;
-            // groupedTabEntries (the ephemeral zone) never emits them.
+            // groupedTabEntries never emits them.
             EmptyView()
         }
     }
@@ -1381,66 +1426,25 @@ private struct SpacePage: View {
         .geometryGroup()
     }
 
-    private var zoneDivider: some View {
-        Rectangle()
-            .fill(Tone.ink(0.1))
-            .frame(height: 1)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 8)
-            // Its midline is the boundary between the two drop zones.
+    /// Marks where the list ends, for a drop into a list with no rows.
+    private var listEnd: some View {
+        Color.clear
+            .frame(height: 2)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(
-                        key: SidebarDividerFrameKey.self,
+                        key: SidebarListEndFrameKey.self,
                         value: geo.frame(in: .named(Self.dropSpaceName))
                     )
                 }
             )
     }
 
-    private var ephemeralZone: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(groupedTabEntries(space.ephemeralSessions)) { entry in
-                tabEntry(entry)
-            }
-
-            Button {
-                store.createSession(inSpace: space.id)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 14)
-                    Text("New Terminal")
-                        .font(PaletteFont.primary(.regular))
-                        .tracking(PaletteFont.tracking)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Tone.text(newTabHovered ? 0.7 : 0.45))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Tone.ink(newTabHovered ? 0.05 : 0))
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { newTabHovered = $0 }
-
-            Spacer(minLength: 120)
-        }
-    }
-
     // In-flight drag image: a ghost of the row, translucent enough that the
     // insertion line and folder highlights stay readable underneath it.
-    private func dragPreviewPill(icon: String, title: String) -> some View {
+    private func dragPreviewPill(title: String, @ViewBuilder icon: () -> some View) -> some View {
         HStack(spacing: 8) {
-            Image(icon)
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Theme.ink.opacity(0.6))
+            icon()
                 .frame(width: 16, height: 16)
             Text(title)
                 .font(PaletteFont.primary(.regular))
@@ -1459,10 +1463,9 @@ private struct SpacePage: View {
 
     private func sessionDragPreview(_ session: TerminalSession) -> some View {
         let targets = contextTargets(for: session)
-        return dragPreviewPill(
-            icon: "TerminalIdle16",
-            title: targets.count > 1 ? "\(targets.count) tabs" : session.title
-        )
+        return dragPreviewPill(title: targets.count > 1 ? "\(targets.count) tabs" : session.title) {
+            ProcessBadge(process: session.runningProcess, isSleeping: session.isSleeping)
+        }
     }
 
     private func folderSection(_ folder: TerminalFolder, depth: Int) -> some View {
@@ -1482,13 +1485,8 @@ private struct SpacePage: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(isExpanded ? "FolderOpen16" : "FolderClosed16")
-                    .resizable()
-                    .renderingMode(.template)
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundStyle(Tone.glyph(0.6))
-                    .frame(width: 16, height: 16)
-                    .frame(width: 16)
+                SidebarFolderIcon(progress: isExpanded ? 1 : 0)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: isExpanded)
 
                 if isRenaming {
                     TextField("", text: $draftFolderTitle)
@@ -1498,9 +1496,16 @@ private struct SpacePage: View {
                         .focused($folderRenameFocused)
                         .onSubmit {
                             commitFolderRename(folder)
+                            restoreTerminalFocus()
                         }
                         .onExitCommand {
                             renamingFolderID = nil
+                            restoreTerminalFocus()
+                        }
+                        .onAppear {
+                            // A folder made and renamed in one go gets its
+                            // field after the focus was asked for.
+                            DispatchQueue.main.async { folderRenameFocused = true }
                         }
                 } else {
                     Text(folder.title)
@@ -1526,20 +1531,22 @@ private struct SpacePage: View {
                 // Inserted only on hover so the title gets the full row width
                 // when idle. Gated off during rename too,
                 // so hovering can't resize the focused rename field.
-                // A flush cluster: 24pt frames touching each other, filling
+                // A flush cluster: the two frames touch each other, filling
                 // the content box so the row's 4pt insets are what set their
                 // distance from the edges.
                 if isHovered && !isRenaming {
                     HStack(spacing: 0) {
                         HoverIconButton(systemName: "plus", help: "New Terminal in Folder", size: 22, washOpacity: 0.09) {
+                            consumeClick(on: folder)
                             store.createSession(inFolder: folder.id)
                         }
 
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Tone.text(0.4))
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 24, height: 24)
+                        HoverIconButton(help: "Archive Folder", size: 24, washOpacity: 0.09) {
+                            consumeClick(on: folder)
+                            requestArchive(folder)
+                        } label: {
+                            Image("Archive16").renderingMode(.template)
+                        }
                     }
                 }
             }
@@ -1568,6 +1575,10 @@ private struct SpacePage: View {
             // the single click (child gestures beat a plain onTapGesture).
             .simultaneousGesture(TapGesture().onEnded {
                 guard renamingFolderID != folder.id else { return }
+                if consumedClickFolderID == folder.id {
+                    consumedClickFolderID = nil
+                    return
+                }
                 if NSApp.currentEvent?.clickCount == 1 {
                     toggleExpansion(folder)
                 }
@@ -1590,6 +1601,9 @@ private struct SpacePage: View {
                     }
                 }
                 Divider()
+                Button("Archive Folder", systemImage: "archivebox") {
+                    requestArchive(folder)
+                }
                 Button("Delete Folder", systemImage: "trash") {
                     store.deleteFolder(folder.id)
                 }
@@ -1605,7 +1619,13 @@ private struct SpacePage: View {
                 beginDragTracking(payload)
                 return NSItemProvider(object: payload.stringValue as NSString)
             } preview: {
-                dragPreviewPill(icon: "FolderClosed16", title: folder.title)
+                dragPreviewPill(title: folder.title) {
+                    Image("FolderLineClosed16")
+                        .resizable()
+                        .renderingMode(.template)
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(Theme.ink.opacity(0.6))
+                }
             }
             .background(rowFrameReporter(folder.id))
             // The same uniform row gap as sessionRow.
@@ -1691,7 +1711,8 @@ private struct SpacePage: View {
             // centered on the whole row.
             HStack(spacing: 8) {
                 // Uniform slot: detected-process badge when something known
-                // is running, spinner while naming, accent dot otherwise.
+                // is running, spinner while naming, idle terminal otherwise.
+                // Center the badge in the 16 pt slot so titles keep their place.
                 // The badge outranks the spinner: auto-naming fires on a
                 // tab's first real command, and hiding the fresh badge
                 // behind the spinner read as the icon skipping that command.
@@ -1701,11 +1722,9 @@ private struct SpacePage: View {
                         // detection died with the shell, and the dormant badge
                         // machinery is paused while the tab sleeps, so nothing
                         // below can claim it.
-                        Image(systemName: "moon.zzz.fill")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.7 : 0.4))
+                        ProcessBadge(process: nil, isSleeping: true)
                     } else if let process = session.runningProcess {
-                        ProcessBadgeView(process: process, isSelected: isSelected)
+                        ProcessBadge(process: process)
                     } else if agentSessions.dormantAgent(forTab: session.id) != nil,
                               GhosttySurfaceManager.shared.existingView(for: session.id) == nil {
                         // An agent session lives here but isn't running yet
@@ -1721,22 +1740,12 @@ private struct SpacePage: View {
                         // A tab that already has a surface is live, whatever
                         // the restore bookkeeping still says — a moon over a
                         // running shell would be a plain lie.
-                        Image(systemName: "moon.zzz.fill")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.7 : 0.4))
+                        ProcessBadge(process: nil, isSleeping: true)
                     } else if namer.namingSessions.contains(session.id) {
                         AutoNamingIndicator()
                             .frame(width: 8, height: 8)
                     } else {
-                        // Idle terminal glyph in the folder grey — a
-                        // template, so Theme.ink adapts it to the light/
-                        // dark sidebar. Unselected rows stay whisper-quiet.
-                        Image("TerminalIdle16")
-                            .resizable()
-                            .renderingMode(.template)
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundStyle(Tone.glyph(isSelected ? 0.85 : 0.4))
-                            .frame(width: 16, height: 16)
+                        ProcessBadge(process: nil)
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -1748,13 +1757,12 @@ private struct SpacePage: View {
             if hoveredSessionID == session.id && !isRenaming {
                 // Hover-revealed action on the tab row; same frame and
                 // insets as the folder header's trailing icons. An awake
-                // pinned tab is put to sleep (−) instead of closed; a
-                // sleeping row (and any unpinned tab) gets the × that
-                // really removes it — a pinned tab's exit is two deliberate
-                // steps, − to sleep and then × to close. The button's own
+                // tab is put to sleep (−) instead of closed; a sleeping
+                // row gets the × that really removes it — a tab's exit is
+                // two deliberate steps, − to sleep and then × to close. The button's own
                 // tooltip wins over the sleeping row's wake tooltip while
                 // the pointer is on it (innermost help applies).
-                let sleeps = store.isPinned(session.id) && !session.isSleeping
+                let sleeps = !session.isSleeping
                 HoverIconButton(
                     help: sleeps ? "Put to Sleep" : "Close Tab",
                     size: 22,
@@ -1924,6 +1932,23 @@ private struct SpacePage: View {
         store.toggleFolderExpansion(folder.id)
     }
 
+    /// The row's tap fires from the same click as a button on it, right
+    /// after the button's action. Forgotten soon after in case it doesn't,
+    /// so it can't swallow the next click.
+    private func consumeClick(on folder: TerminalFolder) {
+        consumedClickFolderID = folder.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if consumedClickFolderID == folder.id { consumedClickFolderID = nil }
+        }
+    }
+
+    /// Archiving puts the folder's tabs to sleep, so a busy agent asks first.
+    private func requestArchive(_ folder: TerminalFolder) {
+        let ids = Set(folder.allSessions.map(\.id))
+        guard SleepConfirmation.consentsToSleep(store, sessionIDs: ids) else { return }
+        store.archiveFolder(folder.id)
+    }
+
     private func beginFolderRename(_ folder: TerminalFolder) {
         draftFolderTitle = folder.title
         renamingFolderID = folder.id
@@ -1967,20 +1992,9 @@ private struct SpacePage: View {
             Menu("Move to Space") {
                 ForEach(store.spaces.filter { $0.id != space.id }) { other in
                     Button(other.name) {
-                        store.unpin(targets, inSpace: other.id)
+                        store.moveToEnd(targets, ofSpace: other.id)
                     }
                 }
-            }
-        }
-
-        if targets.contains(where: { !store.isPinned($0) }) {
-            Button("Pin\(plural)", systemImage: "pin") {
-                store.pin(targets, inSpace: space.id)
-            }
-        }
-        if targets.contains(where: { store.isPinned($0) }) {
-            Button("Unpin\(plural)", systemImage: "pin.slash") {
-                store.unpin(targets, inSpace: space.id)
             }
         }
 
@@ -1991,11 +2005,9 @@ private struct SpacePage: View {
         }
 
         // Sleep mirrors the row's − affordance, and covers multi-selects —
-        // bulk-parking a batch of pinned agent tabs is the obvious use.
-        // Wake keys off the sleeping state alone, so a sleeping tab that
-        // was unpinned still offers it.
+        // bulk-parking a batch of agent tabs is the obvious use.
         let sleepTargets = targets.filter { id in
-            store.isPinned(id) && store.sessions.first { $0.id == id }?.isSleeping == false
+            store.sessions.first { $0.id == id }?.isSleeping == false
         }
         if !sleepTargets.isEmpty {
             Button(
@@ -2179,7 +2191,7 @@ private struct SpacePage: View {
         let resolver = SidebarDropResolver(
             rows: flatRows,
             rowFrames: rowFrames,
-            dividerFrame: dividerFrame
+            listEndFrame: listEndFrame
         )
         let resolution = resolver.resolve(
             at: location,
@@ -2280,6 +2292,65 @@ private struct SpacePage: View {
     }
 }
 
+/// The line folder, morphing between its closed and open drawings on their
+/// 16 pt grid. One progress value lets a second click reverse the front
+/// wherever it is in its swing.
+private struct SidebarFolderIcon: View, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        FolderLineShape(progress: progress)
+            // One path, so translucent ink doesn't double where the back and
+            // the front meet.
+            .stroke(Tone.folder, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 0 is closed, 1 is open.
+nonisolated struct FolderLineShape: Shape {
+    var progress: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let t = progress
+        func mix(_ closed: CGFloat, _ open: CGFloat) -> CGFloat { closed + (open - closed) * t }
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x, y: rect.minY + y) }
+        // The lip dips a point in mid-swing while the bottom stays hinged.
+        let lip = 7.25 + 4 * t * (1 - t)
+        let side = mix(14.5, 13)
+
+        var path = Path()
+        // Back
+        path.move(to: at(3.75, 13.5))
+        path.addQuadCurve(to: at(1.5, 11.25), control: at(1.5, 13.5))
+        path.addLine(to: at(1.5, 4.75))
+        path.addQuadCurve(to: at(3.75, 2.5), control: at(1.5, 2.5))
+        path.addLine(to: at(5.5, 2.5))
+        path.addQuadCurve(to: at(7.1, 3.2), control: at(6.5, 2.5))
+        path.addLine(to: at(7.6, 3.8))
+        path.addQuadCurve(to: at(9.2, 4.5), control: at(8.2, 4.5))
+        path.addLine(to: at(mix(12.25, 10.75), 4.5))
+        path.addQuadCurve(to: at(side, 6.75), control: at(side, 4.5))
+        path.addLine(to: at(side, lip))
+        // Front
+        path.move(to: at(mix(1.5, 2.1), mix(11.25, 12.6)))
+        path.addLine(to: at(mix(1.5, 3.6), lip + 1.2 * t))
+        path.addQuadCurve(to: at(mix(1.5, 5.35), lip), control: at(mix(1.5, 4.05), lip))
+        path.addLine(to: at(mix(14.5, 13.5), lip))
+        path.addQuadCurve(to: at(mix(14.5, 14.55), lip + 1.4 * t), control: at(mix(14.5, 15), lip))
+        path.addLine(to: at(mix(14.5, 13.35), mix(11.25, 12.1)))
+        path.addQuadCurve(to: at(mix(12.25, 11.35), 13.5), control: at(mix(14.5, 12.85), 13.5))
+        path.addLine(to: at(3.75, 13.5))
+        return path
+    }
+}
+
 /// A row's drag source, absent from the Active list where nothing reorders.
 private struct OptionalRowDrag<Preview: View>: ViewModifier {
     let isEnabled: Bool
@@ -2340,6 +2411,7 @@ private struct HoverIconButton<Label: View>: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 
@@ -2351,46 +2423,6 @@ extension HoverIconButton where Label == AnyView {
                 Image(systemName: systemName)
                     .font(.system(size: 12, weight: .semibold))
             )
-        }
-    }
-}
-
-/// Detected-process icon in the tab row's leading slot: adaptive artwork
-/// for agents (full color, dimmed when inactive), SF Symbol in neutral
-/// ink for known tools, the running-blue dot for anything else alive.
-private struct ProcessBadgeView: View {
-    let process: TabProcess
-    let isSelected: Bool
-
-    var body: some View {
-        switch process.badge {
-        case .agent(let base):
-            // 16 pt matches the artwork's 16 px pixel grid (and the row's
-            // badge slot) so pixel edges land on whole pixels. Full-color
-            // mark on every tab — its light/dark appearance variants track
-            // the app theme via the asset catalog.
-            Image("\(base)16")
-                .resizable()
-                .renderingMode(.original)
-                .aspectRatio(contentMode: .fit)
-                .opacity(isSelected ? 1 : 0.8)
-                .frame(width: 16, height: 16)
-        case .symbol(let name):
-            // Neutral ink like the folder glyphs — tool badges are status,
-            // not identity, so they don't take the tab accent (issue #43).
-            Image(systemName: name)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Tone.glyph(isSelected ? 0.8 : 0.55))
-        case .dot:
-            // A live process without artwork: the idle terminal glyph
-            // turns blue so "something is running here" reads at a glance;
-            // unselected rows keep it as quiet as the idle grey.
-            Image("TerminalIdle16")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Color.blue.opacity(isSelected ? 0.95 : 0.45))
-                .frame(width: 16, height: 16)
         }
     }
 }
@@ -2537,37 +2569,65 @@ struct RenameClickAway: NSViewRepresentable {
 
 // MARK: - Space indicators
 
-/// A space's mark. `isActive: false` only ever appears in the pill, whose
-/// other cells must still read clearly beside the thumb.
+/// A space's mark, in the sidebar's foot and in the space editor.
 struct SpaceIndicatorIcon: View {
     let icon: SidebarSpace.Icon
     let isActive: Bool
     var size: CGFloat = 18
+    /// Where it is drawn, which picks the outline or the filled drawing.
+    /// `isActive` only chooses the ink.
+    var surface: SpaceIconLibrary.Surface = .picker
     /// A colour for the mark to wear while inactive. Only the space editor's
-    /// disc passes one; the pill keeps every mark neutral, in the current
-    /// space's tone.
+    /// disc passes one.
     var colour: SpaceColour = .none
+    /// Draws the mark in exactly this instead (an emoji keeps its own).
+    var ink: AnyShapeStyle?
 
-    /// Inactive pill marks read clearly faded next to the active one.
     private static let inactiveOpacity: Double = 0.55
 
     /// Inactive and coloured: the space's own pill-cell colour. Otherwise
     /// the active tone's ink, which is today's ink with no colour.
     private var markStyle: AnyShapeStyle {
+        if let ink { return ink }
         if !isActive, !colour.isNone {
             return AnyShapeStyle(SpaceCellStyle(colour: colour))
         }
         return AnyShapeStyle(isActive ? Tone.text(0.9) : Tone.text(Self.inactiveOpacity))
     }
 
+    /// The drawn icon's 16 pt grid at each size this mark is asked for: 16 in
+    /// the sidebar (18) and the picker (22), and in step with the picker
+    /// for the editor's disc.
+    private var nominalSize: CGFloat { size <= 22 ? 16 : 16 * size / 22 }
+
     var body: some View {
+        if let entry = IconCatalog.shared.spaceIconEntry(for: icon),
+           let grid = IconCatalog.shared.spaceIcons?.grid {
+            // The canvas keeps its own width (a group is 23 wide), centred
+            // on the slot and never stretched or clipped to it.
+            let scale = nominalSize / grid
+            Image(entry.asset(for: surface))
+                .renderingMode(.template)
+                .resizable()
+                .frame(width: entry.width * scale, height: entry.height * scale)
+                .frame(width: nominalSize, height: nominalSize)
+                .foregroundStyle(markStyle)
+        } else {
+            fallback
+        }
+    }
+
+    /// An emoji, a symbol outside the catalog, or everything if the catalog
+    /// didn't load.
+    @ViewBuilder
+    private var fallback: some View {
         switch icon {
         case .dot:
             Circle()
                 .fill(
-                    !isActive && !colour.isNone
+                    ink ?? (!isActive && !colour.isNone
                         ? AnyShapeStyle(SpaceCellStyle(colour: colour))
-                        : AnyShapeStyle(Tone.inkMark(isActive ? 0.85 : Self.inactiveOpacity))
+                        : AnyShapeStyle(Tone.inkMark(isActive ? 0.85 : Self.inactiveOpacity)))
                 )
                 .frame(width: size * 0.36, height: size * 0.36)
         case .symbol(let name):
@@ -2877,7 +2937,7 @@ struct SpaceEditorSheet: View {
             shufflePop = false
         }
 
-        let choices = catalog.shuffleChoices.filter { $0 != icon }
+        let choices = catalog.shuffleChoices.filter { !catalog.showsSame($0, icon) }
         guard let next = choices.randomElement() else { return }
         icon = next
     }
@@ -2999,10 +3059,10 @@ struct SpaceEditorSheet: View {
         ScrollView {
             LazyVGrid(columns: gridColumns, spacing: 6) {
                 ForEach(filteredIconTiles) { tile in
-                    tileButton(isSelected: icon == tile.icon) {
+                    tileButton(isSelected: catalog.showsSame(icon, tile.icon)) {
                         select(tile.icon)
                     } content: {
-                        SpaceIndicatorIcon(icon: tile.icon, isActive: true, size: 22)
+                        SpaceIndicatorIcon(icon: tile.icon, isActive: true, size: 22, surface: .picker)
                     }
                 }
             }
@@ -3235,12 +3295,14 @@ struct DeleteSpaceConfirmation: View {
     private var summary: String {
         let tabs = space.sessions.count
         let folders = space.allFolders.count
+        let archived = space.archivedFolders.count
         var parts: [String] = []
         if tabs > 0 { parts.append("\(tabs) tab\(tabs == 1 ? "" : "s")") }
         if folders > 0 { parts.append("\(folders) folder\(folders == 1 ? "" : "s")") }
+        if archived > 0 { parts.append("\(archived) archived folder\(archived == 1 ? "" : "s")") }
         let undo = "This can\u{2019}t be undone."
         guard !parts.isEmpty else { return undo }
-        return "Its \(parts.joined(separator: " and ")) close with it. \(undo)"
+        return "Its \(parts.formatted(.list(type: .and))) close with it. \(undo)"
     }
 }
 
@@ -3399,7 +3461,7 @@ private struct SpaceEditorDiscIcon: View {
 
     var body: some View {
         let colour = live.nearest
-        SpaceIndicatorIcon(icon: icon, isActive: colour.isNone, size: 46, colour: colour)
+        SpaceIndicatorIcon(icon: icon, isActive: colour.isNone, size: 46, surface: .editor, colour: colour)
     }
 }
 

@@ -4,6 +4,7 @@ struct TerminalRootView: View {
     @ObservedObject var store: TerminalSessionStore
     @StateObject private var switcher = TabSwitcher()
     @ObservedObject private var commandCenter = CommandCenter.shared
+    @ObservedObject private var addFolder = AddFolderCenter.shared
     @ObservedObject private var updateController = UpdateController.shared
     @Environment(\.openWindow) private var openWindow
     @Environment(\.controlActiveState) private var controlActiveState
@@ -25,11 +26,13 @@ struct TerminalRootView: View {
     // terminal card keeps its colors, as terminals conventionally do.
     private var isWindowInactive: Bool { controlActiveState == .inactive }
 
-    /// Sidebar-adjacent chrome (traffic lights, the sidebar toggle) shows
-    /// while the sidebar is docked or peeked; one predicate shared by the
-    /// windowed titlebar copy and the fullscreen overlay copy so the two
-    /// can never drift.
-    private var isChromeRevealed: Bool { store.isSidebarVisible || isPeeking }
+    /// With the sidebar away, the traffic lights and the sidebar toggle sit
+    /// on the terminal card instead of the sidebar.
+    private var areControlsOnTerminal: Bool { !store.isSidebarVisible && !isPeeking }
+
+    /// Where the window controls end, from the window's leading edge. The
+    /// pane headers start after it when the card runs underneath.
+    @State private var windowControlsEnd: CGFloat = 114
 
     /// Whether the selected tab is a pane of a split container — the
     /// workspace then renders per-pane cards instead of the single card.
@@ -67,7 +70,11 @@ struct TerminalRootView: View {
             // value changes, not structural ones, because swapping the
             // workspace's view identity would tear down the Metal-backed
             // representable mid-switch.
-            TerminalWorkspaceView(store: store, cardCornerRadius: cardCornerRadius)
+            TerminalWorkspaceView(
+                store: store,
+                cardCornerRadius: cardCornerRadius,
+                windowControlsEnd: windowControlsEnd
+            )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Split: the clip outsets past the workspace so the focused
                 // pane's ring, which straddles the card edge, isn't cut off
@@ -88,6 +95,7 @@ struct TerminalRootView: View {
                                 .allowsHitTesting(false)
 
                             TabSwitcherHUD(switcher: switcher, store: store)
+                                .padding(.horizontal, 12)
                         }
                     }
                 }
@@ -112,12 +120,10 @@ struct TerminalRootView: View {
                     WindowDragHandle().frame(height: WindowCornerRadiusReader.inset)
                 }
         }
-        // The active space's colour: the tonal surface under the sidebar
-        // and the deeper gutter step around the card, over the frost.
-        // Nothing at all for an uncoloured space. Inside the sidebar
-        // toggle's animation so the surface tracks the sliding column.
-        .background(alignment: .leading) {
-            SpaceToneGround(sidebarWidth: store.isSidebarVisible ? store.sidebarWidth : 0)
+        // The active space's colour over the frost. Nothing at all for an
+        // uncoloured space.
+        .background {
+            SpaceToneGround()
                 .spaceTone(from: store.toneDriver)
         }
         // Pinning while peeked commits instantly: the panel is already on
@@ -135,12 +141,19 @@ struct TerminalRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(TrafficLightInset(
             toneDriver: store.toneDriver,
-            buttonsHidden: !isChromeRevealed,
             isSidebarVisible: store.isSidebarVisible,
+            isOnTerminal: areControlsOnTerminal,
             isWindowInactive: isWindowInactive,
             onToggleSidebar: { store.isSidebarVisible.toggle() },
-            onFullScreenChange: { isFullScreen = $0 }
+            onFullScreenChange: { isFullScreen = $0 },
+            onControlsEndChange: { windowControlsEnd = $0 }
         ))
+        // In full screen the toolbar that seats the traffic lights would
+        // hold a blank bar across the top. This keeps it away until the
+        // pointer reaches the screen's top edge, then slides it in over the
+        // content with the menu bar. TrafficLightInset trims what slides in
+        // to just the lights.
+        .windowToolbarFullScreenVisibility(.onHover)
         // Publishes the window's live corner radius up into the card radius so
         // the two curves stay concentric.
         .background(WindowCornerRadiusReader { cardCornerRadius = $0 })
@@ -155,7 +168,7 @@ struct TerminalRootView: View {
         .overlay(alignment: .leading) {
             if !store.isSidebarVisible {
                 ZStack(alignment: .leading) {
-                    PeekMouseMonitor(isPeeking: isPeeking, dismissEdge: store.sidebarWidth + PeekMouseMonitor.dismissMargin) { peek in
+                    PeekMouseMonitor(isPeeking: isPeeking, dismissEdge: peekDismissEdge) { peek in
                         withAnimation(.spring(duration: 0.24, bounce: peek ? 0.1 : 0)) {
                             isPeeking = peek
                         }
@@ -176,21 +189,20 @@ struct TerminalRootView: View {
             }
         }
         // Above the peek overlay so it stays clickable on a hovered-in
-        // sidebar; in full screen this is the only toggle affordance. Same
-        // concealment as the windowed titlebar copy — sidebar closed and
-        // not peeking means no icon — and the same fading wrapper, so it
-        // never pops structurally. Centred on the capsule across from it.
+        // sidebar; in full screen this is the only toggle affordance.
+        // Centred on the lights' line.
         .overlay(alignment: .topLeading) {
             if isFullScreen {
                 TitlebarSidebarToggle(
                     isSidebarVisible: store.isSidebarVisible,
-                    isConcealed: !isChromeRevealed,
+                    isOnTerminal: areControlsOnTerminal,
+                    isConcealed: false,
                     isWindowInactive: isWindowInactive,
                     toneDriver: store.toneDriver
                 ) {
                     store.isSidebarVisible.toggle()
                 }
-                .padding(.leading, 16)
+                .padding(.leading, TitlebarSidebarToggle.fullScreenInset)
                 .padding(.top, 15)
             }
         }
@@ -215,11 +227,38 @@ struct TerminalRootView: View {
                         // slot stays vertically centered, so the search bar
                         // never moves as results grow or shrink.
                         CommandCenterView(center: commandCenter)
+                            .padding(.horizontal, 12)
                             .frame(height: 480, alignment: .top)
                             .padding(.bottom, 110)
                             .frame(maxWidth: .infinity)
                     }
                 }
+            }
+        }
+        // Add Folder, beside the sidebar's name line.
+        .overlay(alignment: .topLeading) {
+            if addFolder.isOpen {
+                GeometryReader { window in
+                    let leading = store.sidebarWidth + 4
+                    let card = min(560, window.size.width - leading - AddFolderCard.arrowWidth - 12)
+                    ZStack(alignment: .topLeading) {
+                        // Invisible, but a click anywhere else closes it,
+                        // the button that opened it included.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { addFolder.close() }
+
+                        AddFolderPopover(center: addFolder)
+                            .frame(
+                                width: max(0, card) + AddFolderCard.arrowWidth,
+                                height: max(0, min(480, window.size.height - 40 - 12)),
+                                alignment: .topLeading
+                            )
+                            .padding(.leading, leading)
+                            .padding(.top, 64 - AddFolderCard.arrowCentre)
+                    }
+                }
+                .ignoresSafeArea()
             }
         }
         // Space editor in a native popover, pointing at the sidebar it
@@ -316,6 +355,7 @@ struct TerminalRootView: View {
             restoreSelection()
             switcher.attach(to: store)
             commandCenter.attach(to: store)
+            addFolder.attach(to: store)
             #if DEBUG
             // Design scaffold, opt-in: ENSO_WHATS_NEW=1 fakes a found
             // update (sidebar card); =sheet also opens the What's New
@@ -341,6 +381,16 @@ struct TerminalRootView: View {
         .onChange(of: store.selection) { _, selection in
             storedSelection = selection?.uuidString
         }
+        // The popover is about the space on screen and hangs off the sidebar.
+        .onChange(of: store.activeSpaceID) { _, _ in addFolder.close() }
+        // ⌘N, ⌘1–9 and ⌃Tab still work under it, and take the keyboard.
+        .onChange(of: store.selection) { _, _ in addFolder.close() }
+        .onChange(of: store.isSidebarVisible) { _, _ in addFolder.close() }
+    }
+
+    /// A peeked sidebar stays out while its Add Folder popover is open.
+    private var peekDismissEdge: CGFloat {
+        addFolder.isOpen ? .infinity : store.sidebarWidth + PeekMouseMonitor.dismissMargin
     }
 
     /// The popover's binding. A close from outside (a click elsewhere, the
@@ -385,7 +435,7 @@ struct TerminalRootView: View {
     }
 
     /// The sheet's colour pad drives the chrome through the store's preview.
-    /// The pill's context menu can open the sheet on a space that isn't
+    /// A space icon's context menu can open the sheet on a space that isn't
     /// showing, whose preview the store would ignore; touching the pad
     /// brings that space up first, so the colour is visible while you pick.
     private func previewSpaceColour(_ spaceID: SidebarSpace.ID, hue: Double, strength: Double, settling: Bool) {
@@ -407,7 +457,7 @@ struct TerminalRootView: View {
     /// The sidebar column shared by the docked and peeked presentations. The
     /// top line, the drag band behind it and the inactive-window dim all live
     /// inside SidebarView now: the space menu needs its pager, and the dim
-    /// can't sit on an ancestor of the glass controls.
+    /// is applied piece by piece there.
     ///
     /// The space tone is scoped to the chrome that draws with it (this
     /// column, the ground, the toggles), not the whole root: a crossfade
@@ -425,9 +475,7 @@ struct TerminalRootView: View {
             .frame(maxHeight: .infinity)
             .background(
                 // Same tint the pinned sidebar sits on, so pinning from a peek
-                // doesn't shift the panel's brightness. The shadow goes on
-                // this opaque backdrop, not the column, to stay off the glass
-                // controls' ancestors.
+                // doesn't shift the panel's brightness.
                 SidebarMaterial()
                     .overlay(Theme.windowWash)
                     .overlay(Rectangle().fill(Tone.surface))
@@ -653,7 +701,7 @@ private struct PeekMouseMonitor: NSViewRepresentable {
 /// pattern Ghostty uses (see TerminalViewContainer.windowCornerRadius):
 /// `responds(to:)`-guarded and typed as an optional, so a missing or renamed
 /// private API fails open to the fixed radius instead of crashing.
-private struct WindowCornerRadiusReader: NSViewRepresentable {
+struct WindowCornerRadiusReader: NSViewRepresentable {
     /// Card inset from the window edge; also the floor for the computed radius.
     static let inset: CGFloat = 6
 
@@ -785,21 +833,28 @@ private struct WindowCornerRadiusReader: NSViewRepresentable {
 /// Owns traffic-light chrome. The lights sit lower than stock via an empty
 /// unified toolbar (taller titlebar metrics) — AppKit centers them natively,
 /// so the position is stable through every relayout, live resize included;
-/// no frame-fighting. Hiding fades alpha only, which never relayouts.
+/// no frame-fighting. They stay put when the sidebar hides: the terminal
+/// card slides underneath and the pane header there makes room.
 /// Also hosts the sidebar toggle in the titlebar as a "fourth light":
-/// constrained to the zoom button with the lights' own gap, it shows and
-/// hides exactly when they do.
+/// constrained to the zoom button with the lights' own gap.
+///
+/// In full screen AppKit moves the titlebar, real buttons included, into a
+/// strip of its own that it reveals at the top edge. The strip is as wide as
+/// the screen and would cover the pane header, so its background goes and the
+/// lights get a capsule instead.
 private struct TrafficLightInset: NSViewRepresentable {
     /// The titlebar toggle lives in its own hosting view, outside the root's
     /// environment, so it takes the space tone straight from the driver.
     var toneDriver: SpaceToneDriver
-    var buttonsHidden: Bool
     var isSidebarVisible: Bool
+    var isOnTerminal: Bool
     var isWindowInactive: Bool
     var onToggleSidebar: () -> Void
     /// The coordinator owns full-screen truth (it sees the window, including
     /// one restored straight into full screen at launch) and reports it up.
     var onFullScreenChange: (Bool) -> Void
+    /// The toggle's trailing edge, from the window's leading edge.
+    var onControlsEndChange: (CGFloat) -> Void
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -812,9 +867,11 @@ private struct TrafficLightInset: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         context.coordinator.toneDriver = toneDriver
         context.coordinator.onFullScreenChange = onFullScreenChange
-        context.coordinator.setButtonsHidden(buttonsHidden)
+        context.coordinator.onControlsEndChange = onControlsEndChange
         context.coordinator.setWindowInactive(isWindowInactive)
-        context.coordinator.updateToggle(isSidebarVisible: isSidebarVisible, action: onToggleSidebar)
+        context.coordinator.updateToggle(
+            isSidebarVisible: isSidebarVisible, isOnTerminal: isOnTerminal, action: onToggleSidebar
+        )
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -822,54 +879,63 @@ private struct TrafficLightInset: NSViewRepresentable {
     @MainActor
     final class Coordinator {
         private weak var window: NSWindow?
-        private var buttonsHidden = false
         private var isFullScreen = false
         private var isWindowInactive = false
         var onFullScreenChange: (Bool) -> Void = { _ in }
+        var onControlsEndChange: (CGFloat) -> Void = { _ in }
+        private var lastControlsEnd: CGFloat?
         var toneDriver: SpaceToneDriver?
         private var isSidebarVisible = true
+        private var isOnTerminal = false
         private var toggleAction: () -> Void = {}
         private var toggleHost: NSHostingView<TitlebarSidebarToggle>?
+        private var capsuleHost: NSHostingView<FullScreenLightsCapsule>?
 
-        nonisolated(unsafe) private var fullScreenObservers: [NSObjectProtocol] = []
+        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+        /// Pointer watchers, only while in full screen.
+        nonisolated(unsafe) private var pointerMonitors: [Any] = []
 
         deinit {
-            fullScreenObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
+            pointerMonitors.forEach { NSEvent.removeMonitor($0) }
         }
 
         func attach(to window: NSWindow?) {
             guard let window, self.window !== window else { return }
             self.window = window
 
-            // The window may already be in full screen (state restoration
-            // relaunches straight into it), in which case the toolbar must
-            // not be installed — see below.
+            // State restoration relaunches straight into full screen, past the
+            // moment SwiftUI's `.onHover` is read, and a toolbar would stay on
+            // screen. Without one, AppKit reveals its plain titlebar there
+            // until the window first leaves full screen.
             let startsFullScreen = window.styleMask.contains(.fullScreen)
-            if !startsFullScreen {
-                installToolbar(in: window)
-            }
+            if !startsFullScreen { installToolbar(in: window) }
             window.titlebarAppearsTransparent = true
 
-            // In full screen the titlebar stops overlaying and the unified
-            // toolbar reserves real layout space — a giant blank bar across
-            // the top. Drop the toolbar for the duration; the lowered
-            // traffic lights only matter in windowed mode anyway.
-            fullScreenObservers = [
-                NotificationCenter.default.addObserver(
+            let center = NotificationCenter.default
+            observers = [
+                center.addObserver(
                     forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
                 ) { [weak self] _ in
-                    Task { @MainActor in self?.setFullScreen(true) }
+                    Task { @MainActor [weak self] in self?.setFullScreen(true) }
                 },
-                NotificationCenter.default.addObserver(
+                // The strip exists only once the transition is over.
+                center.addObserver(
+                    forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.trimFullScreenStrip() }
+                },
+                center.addObserver(
                     forName: NSWindow.willExitFullScreenNotification, object: window, queue: .main
                 ) { [weak self] _ in
-                    Task { @MainActor in self?.setFullScreen(false) }
+                    Task { @MainActor [weak self] in self?.setFullScreen(false) }
                 },
             ]
 
             installToggle(in: window)
-            applyVisibility(animated: false)
+            installCapsule(in: window)
             setFullScreen(startsFullScreen, force: true)
+            trimFullScreenStrip()
         }
 
         /// Empty unified toolbar: AppKit gives the titlebar its taller
@@ -888,33 +954,94 @@ private struct TrafficLightInset: NSViewRepresentable {
             pushToggleState()
         }
 
-        func setButtonsHidden(_ hidden: Bool) {
-            guard hidden != buttonsHidden else { return }
-            buttonsHidden = hidden
-            applyVisibility(animated: true)
-            pushToggleState()
-        }
-
         /// Full screen shows a content-hosted toggle instead; conceal the
-        /// titlebar copy so the reveal strip doesn't show a duplicate, swap
-        /// the toolbar out/in, and report upward for the SwiftUI overlay.
+        /// titlebar copy so the reveal strip doesn't show a duplicate, and
+        /// report upward for the SwiftUI overlay.
         private func setFullScreen(_ fullScreen: Bool, force: Bool = false) {
             guard force || fullScreen != isFullScreen else { return }
             isFullScreen = fullScreen
-            if let window {
-                if fullScreen {
-                    window.toolbar = nil
-                } else if window.toolbar == nil {
-                    installToolbar(in: window)
-                }
+            // Shown by trimFullScreenStrip, once the lights are in the strip.
+            if !fullScreen {
+                setStripBare(false)
+                if let window, window.toolbar == nil { installToolbar(in: window) }
             }
             pushToggleState()
-            applyVisibility(animated: false)
             onFullScreenChange(fullScreen)
+            reportControlsEnd()
         }
 
-        func updateToggle(isSidebarVisible: Bool, action: @escaping () -> Void) {
+        private func trimFullScreenStrip() {
+            // The plain titlebar is too shallow for the capsule.
+            if isFullScreen, window?.toolbar != nil { setStripBare(true) }
+        }
+
+        /// Swaps the strip's full-width background for the capsule, or back.
+        /// No public API clears that background (checked on macOS 27: toolbar
+        /// background visibility, separator style and a clear window all
+        /// leave it), so this finds AppKit's view by name. If the name ever
+        /// changes, the strip keeps its background and works as before.
+        private func setStripBare(_ bare: Bool) {
+            capsuleHost?.isHidden = !bare
+            let titlebar = window?.standardWindowButton(.closeButton)?.superview
+            for view in titlebar?.superview?.subviews ?? [] where view.className == "NSTitlebarBackgroundView" {
+                // Not isHidden: AppKit sets that itself and would show it again.
+                view.alphaValue = bare ? 0 : 1
+            }
+            setPassingClicksThrough(bare)
+        }
+
+        /// With its background gone the strip is see-through but still as wide
+        /// as the screen, and AppKit has it take every click. Let it have only
+        /// those on the capsule, so the pane header below keeps working.
+        private func setPassingClicksThrough(_ on: Bool) {
+            pointerMonitors.forEach { NSEvent.removeMonitor($0) }
+            pointerMonitors = []
+            guard on else {
+                strip?.ignoresMouseEvents = false
+                return
+            }
+            // Global too: on a second display the pointer can reach the lights
+            // while another app is active.
+            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+            if let local = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.aimStrip() }
+                return event
+            }) { pointerMonitors.append(local) }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+                MainActor.assumeIsolated { self?.aimStrip() }
+            }) { pointerMonitors.append(global) }
+            aimStrip()
+        }
+
+        /// AppKit's window for the revealed titlebar, while there is one.
+        private var strip: NSWindow? {
+            guard let host = capsuleHost?.window, host !== window else { return nil }
+            return host
+        }
+
+        private func aimStrip() {
+            // A press that began on a light finishes there.
+            guard NSEvent.pressedMouseButtons == 0, let strip, let capsuleHost else { return }
+            let capsule = strip.convertToScreen(capsuleHost.convert(capsuleHost.bounds, to: nil))
+            let passes = !capsule.contains(NSEvent.mouseLocation)
+            if strip.ignoresMouseEvents != passes { strip.ignoresMouseEvents = passes }
+        }
+
+        /// Full screen tucks the lights away and leaves only the toggle the
+        /// root view draws.
+        private func reportControlsEnd() {
+            guard let toggleHost else { return }
+            let end = isFullScreen
+                ? TitlebarSidebarToggle.fullScreenInset + SidebarToggleButton.width
+                : toggleHost.convert(toggleHost.bounds, to: nil).maxX
+            guard end > 0, end != lastControlsEnd else { return }
+            lastControlsEnd = end
+            onControlsEndChange(end)
+        }
+
+        func updateToggle(isSidebarVisible: Bool, isOnTerminal: Bool, action: @escaping () -> Void) {
             self.isSidebarVisible = isSidebarVisible
+            self.isOnTerminal = isOnTerminal
             self.toggleAction = action
             pushToggleState()
         }
@@ -940,53 +1067,103 @@ private struct TrafficLightInset: NSViewRepresentable {
                 host.centerYAnchor.constraint(equalTo: zoom.centerYAnchor),
             ])
             toggleHost = host
+
+            // The constraint seats it a layout pass later, and again when
+            // the toolbar changes the lights' metrics. A turn later still,
+            // so the report never writes view state mid-layout.
+            host.postsFrameChangedNotifications = true
+            observers.append(NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: host, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.reportControlsEnd() }
+            })
+        }
+
+        /// Behind the lights and attached to them, so it goes wherever AppKit
+        /// puts them.
+        private func installCapsule(in window: NSWindow) {
+            guard
+                capsuleHost == nil, let toneDriver,
+                let close = window.standardWindowButton(.closeButton),
+                let zoom = window.standardWindowButton(.zoomButton),
+                let titlebar = close.superview
+            else { return }
+
+            let host = NSHostingView(rootView: FullScreenLightsCapsule(
+                isOnTerminal: isOnTerminal, toneDriver: toneDriver
+            ))
+            host.translatesAutoresizingMaskIntoConstraints = false
+            host.isHidden = true
+            titlebar.addSubview(host, positioned: .below, relativeTo: close)
+            let inset = FullScreenLightsCapsule.inset
+            NSLayoutConstraint.activate([
+                host.leadingAnchor.constraint(equalTo: close.leadingAnchor, constant: -inset),
+                host.trailingAnchor.constraint(equalTo: zoom.trailingAnchor, constant: inset),
+                host.topAnchor.constraint(equalTo: close.topAnchor, constant: -inset),
+                host.bottomAnchor.constraint(equalTo: close.bottomAnchor, constant: inset),
+            ])
+            capsuleHost = host
         }
 
         private func pushToggleState() {
             toggleHost?.rootView = currentToggleState()
+            if capsuleHost?.rootView.isOnTerminal != isOnTerminal {
+                capsuleHost?.rootView.isOnTerminal = isOnTerminal
+            }
         }
 
         private func currentToggleState() -> TitlebarSidebarToggle {
             TitlebarSidebarToggle(
                 isSidebarVisible: isSidebarVisible,
-                isConcealed: buttonsHidden || isFullScreen,
+                isOnTerminal: isOnTerminal,
+                isConcealed: isFullScreen,
                 isWindowInactive: isWindowInactive,
                 toneDriver: toneDriver,
                 action: toggleAction
             )
         }
-
-        private func applyVisibility(animated: Bool) {
-            guard let window else { return }
-            // Full screen keeps the lights alive no matter the sidebar:
-            // the system already tucks them into the auto-hiding reveal
-            // strip, and hiding/disabling them there leaves the strip with
-            // invisible, unclickable buttons — no green button to leave
-            // full screen with.
-            let hidden = buttonsHidden && !isFullScreen
-            let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
-                .compactMap { window.standardWindowButton($0) }
-
-            let target: CGFloat = hidden ? 0 : 1
-            if animated {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = hidden ? 0.15 : 0.2
-                    buttons.forEach { $0.animator().alphaValue = target }
-                }
-            } else {
-                buttons.forEach { $0.alphaValue = target }
-            }
-            // Invisible buttons must not swallow clicks over the terminal.
-            buttons.forEach { $0.isEnabled = !hidden }
-        }
     }
 }
 
-/// Titlebar wrapper for the sidebar toggle: fades in step with the traffic
-/// lights (SwiftUI-side, so AppKit alpha animation never fights the hosting
-/// view) and stops taking clicks while concealed.
+/// What the traffic lights sit on when full screen reveals them. Solid,
+/// because it slides in over the sidebar toggle and the pane header. One step
+/// up from whatever is below: the sidebar, or the terminal, which can be dark
+/// in a light window.
+private struct FullScreenLightsCapsule: View {
+    static let inset: CGFloat = 10
+
+    var isOnTerminal: Bool
+    let toneDriver: SpaceToneDriver
+    @ObservedObject private var runtime = GhosttyRuntime.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(isOnTerminal: Bool, toneDriver: SpaceToneDriver) {
+        self.isOnTerminal = isOnTerminal
+        self.toneDriver = toneDriver
+    }
+
+    var body: some View {
+        let frost = SpaceTone.untintedFrost
+        let ink = PaneHeaderInk(scheme: runtime.terminalColorScheme).base
+        Capsule()
+            .fill(isOnTerminal ? runtime.themeBackground : (colorScheme == .dark ? frost.dark : frost.light).color)
+            .overlay(Capsule().fill(isOnTerminal ? AnyShapeStyle(ink.opacity(0.15)) : AnyShapeStyle(Tone.chip)))
+            .overlay(Capsule().strokeBorder(
+                isOnTerminal ? AnyShapeStyle(ink.opacity(0.1)) : AnyShapeStyle(Tone.ink(0.12)), lineWidth: 0.5
+            ))
+            .spaceTone(from: toneDriver)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The sidebar toggle with the space tone and the inactive-window dim. The
+/// titlebar's copy conceals itself in full screen, where the root view draws
+/// its own, and stops taking clicks with it.
 private struct TitlebarSidebarToggle: View {
+    static let fullScreenInset: CGFloat = 16
+
     var isSidebarVisible: Bool
+    var isOnTerminal: Bool
     var isConcealed: Bool
     var isWindowInactive: Bool
     var toneDriver: SpaceToneDriver?
@@ -1001,7 +1178,7 @@ private struct TitlebarSidebarToggle: View {
     }
 
     private var toggle: some View {
-        SidebarToggleButton(isSidebarVisible: isSidebarVisible, action: action)
+        SidebarToggleButton(isSidebarVisible: isSidebarVisible, isOnTerminal: isOnTerminal, action: action)
             .opacity(isConcealed ? 0 : (isWindowInactive ? 0.5 : 1))
             .allowsHitTesting(!isConcealed)
             .animation(.easeOut(duration: isConcealed ? 0.15 : 0.2), value: isConcealed)

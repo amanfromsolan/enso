@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import Enso
 
@@ -39,6 +40,24 @@ struct ReleaseNotesParserTests {
         let content = ReleaseNotesParser.parse(html: html, version: "1.0")
 
         #expect(content?.sections[0].items.map(\.text) == ["Now with bold and [links](https://x.com)."])
+    }
+
+    @Test func commandsStayDistinctFromAppNamesAndLinks() throws {
+        let html = """
+        <li>Enso: <code>enso show &lt;tab&gt;</code> or <code>enso sidebar</code>.</li>
+        <p>Try   <code>echo "a  b [literal](https://example.org)"</code>. See <a href="https://enso.sh">Enso</a>.</p>
+        """
+        let content = try #require(ReleaseNotesParser.parse(html: html, version: "1.0"))
+        let bullet = content.sections[0].items[0].attributedText
+        #expect(String(bullet.characters) == "Enso: enso show <tab> or enso sidebar.")
+        let commands = bullet.runs.compactMap { run in
+            run.font != nil && run.backgroundColor != nil ? String(bullet[run.range].characters) : nil
+        }
+        #expect(commands == ["enso show <tab>", "enso sidebar"])
+
+        let paragraph = content.sections[0].items[1].attributedText
+        #expect(String(paragraph.characters) == #"Try echo "a  b [literal](https://example.org)". See Enso."#)
+        #expect(paragraph.runs.compactMap { $0.link?.absoluteString } == ["https://enso.sh"])
     }
 
     @Test func strayProseBecomesUntitledSection() {

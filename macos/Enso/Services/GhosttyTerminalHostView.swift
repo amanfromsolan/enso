@@ -18,6 +18,7 @@ struct GhosttyTerminalHostView: NSViewRepresentable {
     /// The single card's live corner radius; each split pane card reuses
     /// it so panes read as the same card, only smaller.
     let paneCornerRadius: CGFloat
+    let windowControlsEnd: CGFloat
 
     func makeNSView(context: Context) -> SplitLayoutHostView {
         // Transparent: for the unsplit tab the workspace paints the
@@ -28,6 +29,7 @@ struct GhosttyTerminalHostView: NSViewRepresentable {
 
     func updateNSView(_ host: SplitLayoutHostView, context: Context) {
         _ = runtime.themeBackground
+        host.windowControlsEnd = windowControlsEnd
         guard let session else {
             host.apply(tree: nil, sessions: [:], surfaces: [:], focusedID: nil)
             return
@@ -97,6 +99,16 @@ final class SplitLayoutHostView: NSView {
     private let tintFeed = TerminalTintFeed()
     /// The card corner radius split panes wear; set by the representable.
     var paneCornerRadius: CGFloat = 6
+    /// Where the traffic lights and the sidebar toggle end, from the
+    /// window's leading edge. With the sidebar hidden they sit on the top
+    /// leading pane, whose header starts after them.
+    var windowControlsEnd: CGFloat = 0 {
+        didSet {
+            if windowControlsEnd != oldValue { needsLayout = true }
+        }
+    }
+    /// How much of each pane's header the window controls cover.
+    private var headerLeading: [TerminalSession.ID: CGFloat] = [:]
 
     private var tree: SplitNode?
     /// The tree with the in-flight divider drag applied. Divider drags stay
@@ -115,16 +127,9 @@ final class SplitLayoutHostView: NSView {
     /// chrome; the unsplit tab's single card is drawn
     /// by the root view and its lone pane card renders chromeless.
     private var cards: [TerminalSession.ID: PaneCardView] = [:]
-    /// Live session snapshots for the panes on screen; kept so a layout
-    /// pass can rebuild a header's content when its width crosses the
-    /// compact threshold.
+    /// Live session snapshots for the panes on screen; kept so a focus
+    /// change can rebuild the headers.
     private var sessions: [TerminalSession.ID: TerminalSession] = [:]
-    /// Which panes currently wear the compact header. Decided from the
-    /// pane's LAID-OUT width (responsive), not from tree topology — a
-    /// 50/50 horizontal split at typical window widths goes compact, but
-    /// the same split in a very wide window keeps full headers, and a
-    /// very narrow window can go compact even unsplit.
-    private var compactHeaders: [TerminalSession.ID: Bool] = [:]
     /// One in-pane header per pane (icon + title + cwd), hosted SwiftUI.
     /// Living INSIDE the pane region — never above or across the split —
     /// is what lets the dividers run edge to edge.
@@ -190,7 +195,7 @@ final class SplitLayoutHostView: NSView {
             headers.removeValue(forKey: id)
             sleepOverlays.removeValue(forKey: id)
             searchBars.removeValue(forKey: id)
-            compactHeaders.removeValue(forKey: id)
+            headerLeading.removeValue(forKey: id)
         }
         // A pane that fell asleep in place keeps its card but its dead
         // surface view must not linger under the moon — nor its find bar.
@@ -228,7 +233,8 @@ final class SplitLayoutHostView: NSView {
             if let surface = surfaces[id] {
                 if surface.superview !== card.content {
                     surface.autoresizingMask = []
-                    card.content.addSubview(surface)
+                    // Under the header, whose band it starts up into.
+                    card.content.addSubview(surface, positioned: .below, relativeTo: nil)
                     newlyAttached = true
                 }
                 // A woken pane drops its moon.
@@ -259,14 +265,11 @@ final class SplitLayoutHostView: NSView {
                     overlay.sizingOptions = []
                     overlay.safeAreaRegions = []
                     sleepOverlays[id] = overlay
-                    card.content.addSubview(overlay)
+                    card.content.addSubview(overlay, positioned: .below, relativeTo: nil)
                 }
             }
 
-            // Headers live inside the card, above the surface. Which
-            // VARIANT one wears (full vs compact) is a width question,
-            // settled during the layout pass below once pane rects are
-            // known.
+            // Headers live inside the card, above the surface.
             guard let rootView = headerRootView(for: id) else { continue }
             if let header = headers[id] {
                 header.rootView = rootView
@@ -407,6 +410,12 @@ final class SplitLayoutHostView: NSView {
     /// traffic lights' line: 6 + 40 / 2.
     static let paneHeaderHeight: CGFloat = 40
 
+    /// How far the terminal starts up into the band. The band's height is
+    /// set by the traffic lights' line, which leaves 10pt empty under its
+    /// icons; the first row takes a little of that back. The header stays on top
+    /// and keeps its clicks.
+    static let paneHeaderOverlap: CGFloat = 2
+
     /// Below this pane height the header collapses entirely and the
     /// surface takes every point: the band plus ~3 lines of terminal is
     /// the least that still reads as a terminal with a title — a pane must
@@ -425,46 +434,28 @@ final class SplitLayoutHostView: NSView {
         ).integral
     }
 
-    /// The responsive compact gate: a pane whose laid-out width drops
-    /// below this goes compact. 500pt lands a 50/50 horizontal split
-    /// compact at typical window widths while an unsplit tab (or a
-    /// full-width stacked pane) stays full — yet the same split in a very
-    /// wide window keeps full headers, and a very narrow window can go
-    /// compact even unsplit.
-    static let compactHeaderEnterWidth: CGFloat = 500
-    /// A compact pane returns to full only once it clears this — 40pt of
-    /// hysteresis so a divider parked right at the threshold can't flap
-    /// the header between variants while dragging.
-    static let compactHeaderExitWidth: CGFloat = 540
-
-    /// Rebuilds a pane header's content from the current session snapshot
-    /// and compact state; nil when the pane's session or the store is gone.
+    /// Rebuilds a pane header's content from the current session snapshot;
+    /// nil when the pane's session or the store is gone.
     private func headerRootView(for id: TerminalSession.ID) -> PaneHeaderView? {
         guard let session = sessions[id], let store else { return nil }
         return PaneHeaderView(
             session: session,
             store: store,
-            compact: compactHeaders[id] ?? false,
             focused: id == focusedID,
+            leading: headerLeading[id] ?? 0,
             terminalColorScheme: GhosttyRuntime.shared.terminalColorScheme
         ) { [weak self] in
             self?.focusPane(id)
         }
     }
 
-    /// The width decision, applied wherever leaf rects are computed: flips
-    /// the pane's header variant when its laid-out width crosses the
-    /// threshold (with hysteresis), rebuilding the hosted content in place.
-    private func updateHeaderVariant(for id: TerminalSession.ID, paneWidth: CGFloat) {
-        let wasCompact = compactHeaders[id] ?? false
-        let isCompact = wasCompact
-            ? paneWidth < Self.compactHeaderExitWidth
-            : paneWidth < Self.compactHeaderEnterWidth
-        guard isCompact != wasCompact else { return }
-        compactHeaders[id] = isCompact
-        if let rootView = headerRootView(for: id) {
-            headers[id]?.rootView = rootView
-        }
+    /// The part of a pane's top edge under the window controls. Measured
+    /// back from the card's fixed trailing edge, so it follows this view's
+    /// width alone and holds all the way through the sidebar's slide.
+    private func controlsOverlap(_ paneRect: CGRect) -> CGFloat {
+        guard paneRect.minY == 0, let window else { return 0 }
+        let cardX = window.frame.width - WindowCornerRadiusReader.inset - bounds.width
+        return max(0, windowControlsEnd - cardX - paneRect.minX)
     }
 
     private func layoutPanes() {
@@ -490,13 +481,20 @@ final class SplitLayoutHostView: NSView {
             // stack inside it (card-local coordinates), so nothing ever
             // spans across the gap between panes.
             let paneRect = rect.integral
-            // The full-vs-compact call is made here, off the measured
-            // width, so window resizes and divider drags respond live.
-            updateHeaderVariant(for: id, paneWidth: paneRect.width)
             cards[id]?.frame = paneRect
             // A pane squeezed under the collapse threshold hides its header
             // outright: whatever height remains belongs to the surface.
-            let headerHeight = paneRect.height < Self.headerCollapseHeight ? 0 : Self.paneHeaderHeight
+            // Not under the window controls, though: they would land on the
+            // terminal's text.
+            let leading = controlsOverlap(paneRect)
+            if leading != headerLeading[id] ?? 0 {
+                headerLeading[id] = leading
+                if let rootView = headerRootView(for: id) {
+                    headers[id]?.rootView = rootView
+                }
+            }
+            let headerHeight = paneRect.height < Self.headerCollapseHeight && leading == 0
+                ? 0 : Self.paneHeaderHeight
             headers[id]?.isHidden = headerHeight == 0
             headers[id]?.frame = CGRect(
                 x: 0, y: 0,
@@ -504,9 +502,10 @@ final class SplitLayoutHostView: NSView {
             )
             // The moon view of a sleeping pane claims the exact region its
             // terminal would.
+            let bodyTop = max(headerHeight - Self.paneHeaderOverlap, 0)
             let bodyRect = CGRect(
-                x: 0, y: headerHeight,
-                width: paneRect.width, height: max(paneRect.height - headerHeight, 0)
+                x: 0, y: bodyTop,
+                width: paneRect.width, height: max(paneRect.height - bodyTop, 0)
             )
             surfaces[id]?.frame = bodyRect
             sleepOverlays[id]?.frame = bodyRect
@@ -1027,164 +1026,40 @@ final class PaneCardView: NSView {
 
 // MARK: - Pane header
 
-/// The header INSIDE each pane. Two variants with one gate, decided
-/// responsively from the pane's LAID-OUT width (see updateHeaderVariant):
-/// wide panes — an unsplit tab, a full-width stacked pane, or even a
-/// horizontal split in a very wide window — render the ORIGINAL
-/// pre-splits header strip verbatim (FullPaneHeader): title and
-/// breadcrumb inline on one row. The stacked two-line treatment
-/// (CompactPaneHeader) appears only when a pane's width falls under the
-/// compact threshold. BOTH variants keep the band's contract: the title
-/// cluster owns its clicks (double-click renames inline), and the empty
-/// remainder is window chrome — drag to move, double-click to zoom —
-/// which matters most when a 50/50 split turns the whole window top into
-/// pane headers.
+/// The header INSIDE each pane: the tab's folder, its badge and title, the
+/// working directory's name, and the pane controls, on one row. It sheds parts
+/// as the pane narrows, in the order they matter least: the directory, the folder's
+/// name, the controls (into one menu), then the folder itself.
+///
+/// The folder and the title cluster own their clicks. The rest is window
+/// chrome: drag to move, double-click to zoom. With a 50/50 split the
+/// headers are the whole window top, so that remainder matters.
 struct PaneHeaderView: View {
-    let session: TerminalSession
-    let store: TerminalSessionStore
-    let compact: Bool
-    let focused: Bool
-    // A value on the hosted root makes a theme change visible to SwiftUI's
-    // diff even when the session and header layout are unchanged.
-    let terminalColorScheme: ColorScheme
-    let onActivate: () -> Void
-
-    var body: some View {
-        Group {
-            if compact {
-                CompactPaneHeader(
-                    session: session,
-                    store: store,
-                    focused: focused,
-                    onActivate: onActivate
-                )
-            } else {
-                FullPaneHeader(session: session, store: store, focused: focused)
-            }
-        }
-        .environment(\.colorScheme, terminalColorScheme)
-    }
-}
-
-/// The original header strip, exactly as it was before splits shipped —
-/// recovered from history, not approximated: 24pt badge, 15pt title with
-/// the segmented breadcrumb INLINE on the same row, double-click-to-rename
-/// with the invisible-twin field, the 80% cluster cap, the DEV badge, and
-/// the AppKit drag/zoom handle behind the empty band. Living inside the
-/// pane band, it is pixel-identical to the old strip for an unsplit tab.
-private struct FullPaneHeader: View {
-    @Environment(\.colorScheme) private var terminalColorScheme
     let session: TerminalSession
     let store: TerminalSessionStore
     /// False only for the unfocused members of a split: their badge grays
     /// out, so the colored mark always names the pane holding the keyboard.
     let focused: Bool
+    /// Width covered by the window controls, when the pane runs under them.
+    var leading: CGFloat = 0
+    // A value on the hosted root makes a theme change visible to SwiftUI's
+    // diff even when the session and header layout are unchanged.
+    let terminalColorScheme: ColorScheme
+    let onActivate: () -> Void
 
     @State private var isRenaming = false
     @State private var draftTitle = ""
     @FocusState private var renameFieldFocused: Bool
 
-    /// Measured strip width; caps the title cluster below.
-    @State private var headerWidth: CGFloat = 0
+    private static let leadingInset: CGFloat = 14
+    private static let trailingInset: CGFloat = 7
+
+    private var ink: PaneHeaderInk { PaneHeaderInk(scheme: terminalColorScheme) }
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                // Leading slot mirrors the sidebar row: the detected-process
-                // badge supplants the accent dot while something known is
-                // running; idle tabs keep today's dot — never an empty slot.
-                if session.isSleeping {
-                    // Sleeping pane: the moon takes the badge slot,
-                    // matching the sidebar row, palette, and switcher.
-                    Image(systemName: "moon.zzz.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(terminalInk.opacity(0.6))
-                        .frame(width: 24, height: 24)
-                } else if let process = session.runningProcess {
-                    HeaderProcessBadge(process: process, ink: terminalInk)
-                        .grayscale(focused ? 0 : 1)
-                } else {
-                    // Idle terminal glyph, tinted like the tool badges;
-                    // 24 pt from the full-bleed header artwork, same slot
-                    // the agent marks occupy.
-                    Image("TerminalIdleHeader")
-                        .resizable()
-                        .renderingMode(.template)
-                        .aspectRatio(contentMode: .fit)
-                        .foregroundStyle(terminalInk.opacity(0.5))
-                        .frame(width: 24, height: 24)
-                }
-
-                if isRenaming {
-                    PaneRenameField(
-                        fontSize: 15,
-                        ink: terminalInk,
-                        colorScheme: terminalColorScheme,
-                        draftTitle: $draftTitle,
-                        focused: $renameFieldFocused,
-                        onCommit: {
-                            commitRename()
-                            restoreTerminalFocus()
-                        },
-                        onCancel: {
-                            isRenaming = false
-                            restoreTerminalFocus()
-                        }
-                    )
-                } else {
-                    Text(session.title)
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(terminalInk.opacity(0.9))
-                        .lineLimit(1)
-                }
-
-                PaneHeaderBreadcrumb(
-                    path: session.workingDirectory,
-                    ink: terminalInk,
-                    compact: false
-                )
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) {
-                beginRename()
-            }
-            // A long title + breadcrumb never swallows the whole strip:
-            // cap the cluster at 80% so the header keeps visible breathing
-            // room (and drag/zoom target) on the right. A max, not a fixed
-            // width — short titles still hug their content.
-            .frame(maxWidth: titleClusterCap, alignment: .leading)
-
-            Spacer(minLength: 8)
-
-            // Trailing column. The DEV badge lives IN it rather than floating
-            // over the strip on a hand-computed inset, so the row's width is
-            // the layout's own arithmetic and not a padding to keep in sync.
-            HStack(spacing: 8) {
-                #if DEBUG
-                DevBadge()
-                    .frame(height: 22)
-                #endif
-
-                PaneHeaderControls(
-                    session: session,
-                    store: store,
-                    layout: controlLayout,
-                    ink: terminalInk
-                )
-            }
-        }
-        // Leading 16 is the original strip's geometry and the badge must not
-        // move off it; the trailing side is tightened because a 30pt mark
-        // carries its own optical slack around a 15pt glyph — 16 there read
-        // as nearly double the inset it looks like.
-        .padding(.leading, 16)
-        .padding(.trailing, PaneHeaderControls.trailingInset)
-        .frame(height: SplitLayoutHostView.paneHeaderHeight)
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            headerWidth = width
+        GeometryReader { proxy in
+            row(width: proxy.size.width)
+                .frame(width: proxy.size.width, height: proxy.size.height)
         }
         // Drag + double-click-zoom handled in AppKit, not SwiftUI: a
         // WindowDragGesture claims the mouse-down to start dragging, so a
@@ -1206,219 +1081,133 @@ private struct FullPaneHeader: View {
                 commitRename()
             }
         }
+        .environment(\.colorScheme, terminalColorScheme)
     }
 
-    // MARK: Rename
+    private func row(width: CGFloat) -> some View {
+        let start = leading > 0 ? leading + 18 : Self.leadingInset
+        let folded = width - leading < 230
+        let room = width - start - trailingWidth(folded: folded)
 
-    private func beginRename() {
-        guard !isRenaming else { return }
-        draftTitle = session.title
-        isRenaming = true
-        renameFieldFocused = true
-    }
-
-    /// Commit doubles as cancel: a blanked or untouched title leaves the
-    /// session alone.
-    private func commitRename() {
-        guard isRenaming else { return }
-        isRenaming = false
-        let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != session.title else { return }
-        store.rename(session, to: trimmed)
-    }
-
-    /// Ending a rename leaves first responder parked nowhere, so Return
-    /// stops reaching the shell; hand the keyboard back to the terminal.
-    private func restoreTerminalFocus() {
-        GhosttySurfaceManager.shared.restoreFocus(to: store.selection)
-    }
-
-    /// Which cluster this width can afford; a full header is normally wide
-    /// enough for the whole row, but the same collapse applies if it isn't.
-    private var controlLayout: PaneHeaderControls.Layout {
-        PaneHeaderControls.layout(forHeaderWidth: headerWidth)
-    }
-
-    /// The room the trailing cluster reserves. Constant while the layout is
-    /// — a pane falling asleep does not move the title or the DEV badge, so
-    /// nothing here has to animate alongside the cluster's own reflow.
-    private var controlsWidth: CGFloat {
-        PaneHeaderControls.reservedWidth(controlLayout)
-    }
-
-    /// The old 80% cap, now taken against what the trailing controls leave
-    /// behind rather than the whole strip: the cluster gets its room first,
-    /// the title truncates into what remains, and the header still keeps a
-    /// fifth of the rest as drag/zoom target.
-    private var titleClusterCap: CGFloat? {
-        guard headerWidth > 0 else { return nil }
-        return max((headerWidth - controlsWidth - 8) * 0.8, PaneHeaderControls.minTitleWidth)
-    }
-
-    /// Ink for the process badge: dark ink on a light terminal theme, light
-    /// ink on a dark one.
-    private var terminalInk: Color {
-        terminalColorScheme == .light ? .black : .white
-    }
-}
-
-/// Detected-process icon in the full header's leading slot — restored
-/// verbatim from the original strip. Agents get their full-color mark
-/// (24 pt, drawn from the 48-grid artwork); tool symbols render in the
-/// luminance-derived ink at a subdued opacity to stay legible and quiet on
-/// any Ghostty theme.
-private struct HeaderProcessBadge: View {
-    let process: TabProcess
-    let ink: Color
-
-    var body: some View {
-        switch process.badge {
-        case .agent(let base):
-            // The header sits on the Ghostty theme background, not the app
-            // chrome, so the artwork's light/dark appearance variant must
-            // key off that color's luminance rather than the system
-            // appearance. The header's environment colorScheme makes the
-            // asset catalog resolve the matching variant.
-            // 24 pt draws the 48-grid artwork: 24 pt @2x is 48 physical
-            // pixels, so the marks land 1:1 on the Retina grid.
-            Image("\(base)48")
-                .resizable()
-                .renderingMode(.original)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 24, height: 24)
-        case .symbol(let name):
-            Image(systemName: name)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.6))
-        case .dot:
-            // A live process without artwork: the idle glyph turns blue.
-            Image("TerminalIdleHeader")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Color.blue.opacity(0.8))
-                .frame(width: 24, height: 24)
-        }
-    }
-}
-
-/// The narrow-pane header: title with the working-directory breadcrumb
-/// stacked on a line BELOW, compact type. Appears only when a pane's
-/// laid-out width falls under the compact threshold. The badge keeps the
-/// full header's 24pt — the compact treatment shrinks type, never the
-/// mark. Same band contract as the full header: only the badge+text
-/// cluster claims clicks (single click focuses this pane's terminal,
-/// double-click renames inline), while the empty trailing band belongs to
-/// the window drag handle — with a 50/50 ⌘D split both headers span the
-/// window top, and losing drag/zoom there made the window feel nailed
-/// down.
-private struct CompactPaneHeader: View {
-    @Environment(\.colorScheme) private var terminalColorScheme
-    let session: TerminalSession
-    let store: TerminalSessionStore
-    /// Same contract as FullPaneHeader: unfocused split members gray
-    /// their badge.
-    let focused: Bool
-    let onActivate: () -> Void
-
-    @State private var isRenaming = false
-    @State private var draftTitle = ""
-    @FocusState private var renameFieldFocused: Bool
-
-    /// Measured strip width; decides which trailing cluster fits.
-    @State private var headerWidth: CGFloat = 0
-
-    var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                PaneHeaderBadge(
-                    process: session.runningProcess,
-                    sleeping: session.isSleeping,
-                    ink: ink
-                )
-                    .grayscale(focused ? 0 : 1)
-                    .frame(width: 24, height: 24)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    if isRenaming {
-                        PaneRenameField(
-                            fontSize: 11.5,
-                            ink: ink,
-                            colorScheme: terminalColorScheme,
-                            draftTitle: $draftTitle,
-                            focused: $renameFieldFocused,
-                            onCommit: {
-                                commitRename()
-                                restoreTerminalFocus()
-                            },
-                            onCancel: {
-                                isRenaming = false
-                                restoreTerminalFocus()
-                            }
-                        )
-                    } else {
-                        Text(session.title)
-                            .font(.system(size: 11.5, weight: .regular))
-                            .foregroundStyle(ink.opacity(0.9))
-                            .lineLimit(1)
-                    }
-
-                    PaneHeaderBreadcrumb(
-                        path: session.workingDirectory,
-                        ink: ink,
-                        compact: true
+        return HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if room >= 145 {
+                    PaneFolderPicker(
+                        store: store, sessionID: session.id, compact: room < 240,
+                        maxWidth: min(164, room * 0.34), ink: ink
                     )
+                    .layoutPriority(2)
+                }
+
+                if room >= 20 {
+                    titleCluster(room: room)
                 }
             }
-            .contentShape(Rectangle())
-            // One immediate gesture reading the raw click count (the
-            // sidebar rows' pattern): pairing single+double TapGestures
-            // would hold every click for the double-click interval. The
-            // first click focuses this pane's terminal — never steals the
-            // keyboard for the header — and the second begins the rename.
-            .simultaneousGesture(TapGesture().onEnded {
-                guard !isRenaming else { return }
-                switch NSApp.currentEvent?.clickCount {
-                case 1: onActivate()
-                case 2: beginRename()
-                default: break
-                }
-            })
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 9)
 
-
-            Spacer(minLength: 8)
-
-            PaneHeaderControls(
-                session: session,
-                store: store,
-                layout: PaneHeaderControls.layout(forHeaderWidth: headerWidth),
-                ink: ink
-            )
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, PaneHeaderControls.trailingInset)
-        // Row centered in the fixed 40pt band (the two text lines take 28),
-        // icon centered against the two-line text block.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { width in
-            headerWidth = width
-        }
-        // The band beyond the cluster is window chrome — drag to move,
-        // double-click to zoom — in AppKit for the same reason as the full
-        // header (see FullPaneHeader's note on WindowDragHandle).
-        .background(WindowDragHandle())
-        // Click-away while renaming: keep the edit and let the click do
-        // its normal job — same contract as the full header's rename.
-        .background(
-            RenameClickAway(active: isRenaming) {
-                commitRename()
+            #if DEBUG
+            if !folded {
+                DevBadge()
+                    .fixedSize()
+                    .padding(.trailing, 8)
             }
-        )
-        .onChange(of: renameFieldFocused) { _, focused in
-            if !focused, isRenaming {
-                commitRename()
+            #endif
+
+            if width - leading >= 38 {
+                PaneHeaderControls(session: session, store: store, folded: folded, ink: ink)
+            }
+        }
+        .padding(.leading, start)
+        .padding(.trailing, Self.trailingInset)
+        .overlay(alignment: .leading) {
+            if leading > 0, room > 40 {
+                Rectangle()
+                    .fill(ink.line)
+                    .frame(width: 1, height: 14)
+                    .padding(.leading, leading + 8)
+            }
+        }
+    }
+
+    private func titleCluster(room: CGFloat) -> some View {
+        let showsDirectory = room >= 400
+
+        return HStack(spacing: 0) {
+            // Half the row at most, so a long title leaves the directory
+            // readable.
+            HugWidth(max: showsDirectory ? room * 0.5 : room) {
+                title
+            }
+            .layoutPriority(1)
+
+            if showsDirectory {
+                Text(directoryName)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(ink.secondary)
+                    .lineLimit(1)
+                    .padding(.leading, 12)
+                    .help(session.workingDirectory)
+            }
+        }
+        .contentShape(Rectangle())
+        // One immediate gesture reading the raw click count (the
+        // sidebar rows' pattern): pairing single+double TapGestures
+        // would hold every click for the double-click interval. The
+        // first click focuses this pane's terminal — never steals the
+        // keyboard for the header — and the second begins the rename.
+        .simultaneousGesture(TapGesture().onEnded {
+            guard !isRenaming else { return }
+            switch NSApp.currentEvent?.clickCount {
+            case 1: onActivate()
+            case 2: beginRename()
+            default: break
+            }
+        })
+    }
+
+    /// The working directory's own name, "~" for home. The full path is in
+    /// its tooltip.
+    private var directoryName: String {
+        ((session.workingDirectory as NSString).abbreviatingWithTildeInPath as NSString).lastPathComponent
+    }
+
+    /// What the controls, and the gap before them, take from the row.
+    private func trailingWidth(folded: Bool) -> CGFloat {
+        var width = PaneHeaderControls.width(folded: folded) + 16
+        #if DEBUG
+        if !folded { width += 40 }
+        #endif
+        return width
+    }
+
+    private var title: some View {
+        HStack(spacing: 8) {
+            ProcessBadge(process: session.runningProcess, isSleeping: session.isSleeping)
+                .grayscale(focused ? 0 : 1)
+
+            if isRenaming {
+                PaneRenameField(
+                    font: PaletteFont.paneTitle,
+                    ink: ink.primary,
+                    colorScheme: terminalColorScheme,
+                    draftTitle: $draftTitle,
+                    focused: $renameFieldFocused,
+                    onCommit: {
+                        commitRename()
+                        restoreTerminalFocus()
+                    },
+                    onCancel: {
+                        isRenaming = false
+                        restoreTerminalFocus()
+                    }
+                )
+            } else {
+                Text(session.title)
+                    .font(PaletteFont.paneTitle)
+                    .foregroundStyle(ink.primary)
+                    .lineLimit(1)
+                    .help(session.title)
             }
         }
     }
@@ -1447,87 +1236,106 @@ private struct CompactPaneHeader: View {
     private func restoreTerminalFocus() {
         GhosttySurfaceManager.shared.restoreFocus(to: store.selection)
     }
+}
 
-    /// Ink keyed to the terminal background's luminance, not the app
-    /// appearance — the header sits on the Ghostty theme like the old
-    /// strip did.
-    private var ink: Color {
-        terminalColorScheme == .light ? .black : .white
+/// The header's colours. Black or white by the terminal background's
+/// luminance, never the app appearance: the header sits on the Ghostty
+/// theme.
+struct PaneHeaderInk: Equatable {
+    let scheme: ColorScheme
+
+    var base: Color { scheme == .light ? .black : .white }
+    var primary: Color { base.opacity(0.92) }
+    var secondary: Color { base.opacity(scheme == .light ? 0.68 : 0.63) }
+    var line: Color { base.opacity(0.14) }
+    var hover: Color { base.opacity(0.09) }
+    var pressed: Color { base.opacity(0.14) }
+}
+
+/// The header's own line icons, on a 16pt grid. Stroke them, except the
+/// dots, which fill.
+nonisolated enum PaneHeaderGlyph: Shape {
+    case splitRight, splitDown, close, more, chevronDown
+
+    /// The drawn line icon the split and close controls wear, shared with
+    /// their ⌘K commands. The others are stroked from the path below.
+    var asset: String? {
+        switch self {
+        case .splitRight: "LineSplitRight16"
+        case .splitDown: "LineSplitDown16"
+        case .close: "LineClose16"
+        case .more, .chevronDown: nil
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func line(_ points: [(CGFloat, CGFloat)]) {
+            path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+        }
+        switch self {
+        case .splitRight, .splitDown:
+            path.addRoundedRect(
+                in: CGRect(x: 1.5, y: 2.5, width: 13, height: 11),
+                cornerSize: CGSize(width: 2.5, height: 2.5), style: .circular
+            )
+            line(self == .splitRight ? [(9.5, 2.5), (9.5, 13.5)] : [(1.5, 9.5), (14.5, 9.5)])
+        case .close:
+            line([(4, 4), (12, 12)])
+            line([(12, 4), (4, 12)])
+        case .more:
+            for x in [3.5, 8, 12.5] {
+                path.addEllipse(in: CGRect(x: x - 1.3, y: 6.7, width: 2.6, height: 2.6))
+            }
+        case .chevronDown:
+            line([(4, 6), (8, 10), (12, 6)])
+        }
+        return path.applying(
+            CGAffineTransform(translationX: rect.minX, y: rect.minY)
+                .scaledBy(x: rect.width / 16, y: rect.height / 16)
+        )
     }
 }
 
-/// The trailing controls both header variants carry: split right, split
-/// down, close. Sleep is deliberately NOT here — it stays the sidebar row's
-/// and the palette's business, where the pinned two-step exit already
-/// lives. A header too narrow for the row folds the splits into an overflow
-/// menu (see Layout), so no action becomes unreachable and the × keeps its
-/// place at the trailing edge either way. The cluster idle-fades —
-/// near-invisible while the pointer is still, alive the moment it moves (see
-/// PaneControlActivity) — so a header at rest stays the quiet strip it was.
-/// Ink comes from the header's luminance-derived color, so the glyphs read
-/// on any Ghostty theme.
+/// The header's trailing controls: split right, split down, close. Sleep is
+/// deliberately NOT here — it stays the sidebar row's and the palette's
+/// business, where the pinned two-step exit already lives. A pane too narrow
+/// for the row folds all three into one menu, so no action becomes
+/// unreachable.
 private struct PaneHeaderControls: View {
-    /// How much of the cluster the header can afford. `full` is the row of
-    /// marks; `collapsed` is the overflow menu plus close — close is never
-    /// folded away, so the ×'s position never moves.
-    enum Layout {
-        case full
-        case collapsed
-    }
-
     let session: TerminalSession
     let store: TerminalSessionStore
-    let layout: Layout
-    let ink: Color
+    let folded: Bool
+    let ink: PaneHeaderInk
 
-    @ObservedObject private var activity = PaneControlActivity.shared
-    @StateObject private var overflow = PaneOverflowMenu()
-    @State private var isHovered = false
+    @StateObject private var menu = PaneHeaderMenu()
 
-    /// Sized to read as real controls in the 40pt band — the same weight
-    /// class as the 24pt process badge across the strip, not hairline
-    /// glyphs.
     static let buttonSize: CGFloat = 30
     static let buttonSpacing: CGFloat = 2
-    /// What the cluster reads at while dormant: a ghost of itself, present
-    /// enough that the controls never feel like they appeared from nowhere.
-    static let dormantOpacity: Double = 0.12
-    /// The stretch of header the title cluster is owed before the controls
-    /// give up their full row — the 24pt badge plus a legible run of title.
-    static let minTitleWidth: CGFloat = 150
-    /// How close the marks sit to the pane's trailing edge. Smaller than the
-    /// header's leading inset on purpose: a mark is a 30pt box around a 15pt
-    /// glyph, so it brings ~7pt of its own margin and matching 16 to 16
-    /// would push the row visibly inboard of everything else in the strip.
-    static let trailingInset: CGFloat = 8
 
-    /// The header's leading inset, the trailing inset, and the gap before
-    /// the cluster; what the layout decision must set aside before either
-    /// side is laid out.
-    private static let headerInsets: CGFloat = 16 + trailingInset + 8
-
-    /// The footprint a layout occupies: the full row of marks, or the
-    /// overflow menu and close. Fixed for a given layout — the set never
-    /// changes under a pane — so the title budget and the DEV badge take
-    /// their room from it once and nothing in the strip ever has to move.
-    static func reservedWidth(_ layout: Layout) -> CGFloat {
-        let count: CGFloat = layout == .full ? 3 : 2
-        return count * buttonSize + (count - 1) * buttonSpacing
-    }
-
-    /// The layout a header of this width can afford, derived from the real
-    /// cluster geometry rather than a hand-tuned threshold: the full row
-    /// survives only while it still leaves the title its minimum.
-    static func layout(forHeaderWidth headerWidth: CGFloat) -> Layout {
-        guard headerWidth > 0 else { return .full }
-        return headerWidth - headerInsets - minTitleWidth >= reservedWidth(.full) ? .full : .collapsed
+    static func width(folded: Bool) -> CGFloat {
+        folded ? buttonSize : 3 * buttonSize + 2 * buttonSpacing
     }
 
     var body: some View {
         HStack(spacing: Self.buttonSpacing) {
-            if layout == .full {
+            if folded {
+                // An ordinary control button, not a SwiftUI Menu: the
+                // menuStyle wrappers impose their own label metrics and drop
+                // a custom one outright. The menu itself is a real NSMenu
+                // popped from the mark (see PaneHeaderMenu).
                 PaneHeaderControlButton(
-                    symbol: "square.split.2x1",
+                    glyph: .more,
+                    tip: PaneControlTip(title: "More Pane Actions"),
+                    ink: ink,
+                    forcedHover: menu.isOpen
+                ) {
+                    menu.present(items: menuItems)
+                }
+                .background(PaneHeaderMenuAnchor(menu: menu))
+            } else {
+                PaneHeaderControlButton(
+                    glyph: .splitRight,
                     tip: PaneControlTip(title: "Split Right", keys: ["⌘", "D"]),
                     ink: ink
                 ) {
@@ -1535,81 +1343,54 @@ private struct PaneHeaderControls: View {
                 }
 
                 PaneHeaderControlButton(
-                    symbol: "square.split.1x2",
+                    glyph: .splitDown,
                     tip: PaneControlTip(title: "Split Down", keys: ["⇧", "⌘", "D"]),
                     ink: ink
                 ) {
                     split(.vertical)
                 }
-            } else {
-                // An ordinary control button, not a SwiftUI Menu: the
-                // menuStyle wrappers impose their own label metrics and drop
-                // a custom one outright, which is exactly how the ellipsis
-                // came to render as nothing. The menu itself is a real
-                // NSMenu popped from the mark (see PaneOverflowMenu), so the
-                // glyph draws through the same path as its siblings and the
-                // open state arrives on a delegate instead of a global
-                // notification. The dots carry far less ink than an × or a
-                // split square, so they take a heavier, larger draw to sit at
-                // the same optical density.
-                PaneHeaderControlButton(
-                    symbol: "ellipsis",
-                    tip: PaneControlTip(title: "More Pane Actions"),
-                    ink: ink,
-                    glyphSize: 18,
-                    glyphWeight: .black,
-                    forcedHover: overflow.isOpen
-                ) {
-                    overflow.present(items: overflowItems)
-                }
-                .background(PaneOverflowAnchor(menu: overflow))
-            }
 
-            PaneHeaderControlButton(
-                symbol: "xmark",
-                tip: PaneControlTip(title: "Close Pane", keys: ["⌘", "W"]),
-                ink: ink
-            ) {
-                guard CloseConfirmation.consentsToClose(store, sessionIDs: [session.id]) else { return }
-                store.close(sessionID: session.id)
+                PaneHeaderControlButton(
+                    glyph: .close,
+                    tip: PaneControlTip(title: "Close Pane", keys: ["⌘", "W"]),
+                    ink: ink,
+                    action: close
+                )
             }
         }
         .frame(height: Self.buttonSize)
-        // Hover keeps the cluster awake even once the pointer stops: parking
-        // on a control must never fade it out from under the click. Hit
-        // testing stays on throughout — reaching a control means moving the
-        // pointer, which lights the cluster before any click can land, and
-        // gating it would cost the hover that holds the cluster open.
-        .opacity(isPresent ? 1 : Self.dormantOpacity)
-        .animation(.easeOut(duration: 0.15), value: isPresent)
-        .onHover { isHovered = $0 }
-        .onAppear { activity.addObserver() }
-        .onDisappear { activity.removeObserver() }
     }
 
-    /// Everything the collapsed layout folded away. The chords ride as real
-    /// key equivalents so the menu draws them the way every AppKit menu
-    /// does; they bind only while the popup is tracking, so nothing here
-    /// contends with the menu bar's ⌘D.
-    private var overflowItems: [PaneOverflowMenu.Item] {
+    /// The chords ride as real key equivalents so the menu draws them the
+    /// way every AppKit menu does; they bind only while the popup is
+    /// tracking, so nothing here contends with the menu bar's ⌘D.
+    private var menuItems: [PaneHeaderMenu.Item] {
         [
-            PaneOverflowMenu.Item(
+            PaneHeaderMenu.Item(
                 title: "Split Right",
-                symbol: "square.split.2x1",
+                image: NSImage(named: "LineSplitRight16"),
                 key: "d",
                 modifiers: .command
             ) { split(.horizontal) },
-            PaneOverflowMenu.Item(
+            PaneHeaderMenu.Item(
                 title: "Split Down",
-                symbol: "square.split.1x2",
+                image: NSImage(named: "LineSplitDown16"),
                 key: "d",
                 modifiers: [.command, .shift]
             ) { split(.vertical) },
+            PaneHeaderMenu.Item(
+                title: "Close Pane",
+                image: NSImage(named: "LineClose16"),
+                key: "w",
+                modifiers: .command,
+                action: close
+            ),
         ]
     }
 
-    private var isPresent: Bool {
-        activity.isMoving || isHovered || overflow.isOpen
+    private func close() {
+        guard CloseConfirmation.consentsToClose(store, sessionIDs: [session.id]) else { return }
+        store.close(sessionID: session.id)
     }
 
     /// splitSelection grows the split from the store's SELECTION, so a
@@ -1621,7 +1402,6 @@ private struct PaneHeaderControls: View {
         }
         store.splitSelection(direction: direction)
     }
-
 }
 
 /// One control in the pane header's trailing cluster: the sidebar's
@@ -1630,13 +1410,9 @@ private struct PaneHeaderControls: View {
 /// tooltip in place of `.help` — the stock one is slow, unstyleable, and
 /// would arrive in app-chrome colors on a terminal-colored strip.
 private struct PaneHeaderControlButton: View {
-    let symbol: String
+    let glyph: PaneHeaderGlyph
     let tip: PaneControlTip
-    let ink: Color
-    /// The ellipsis needs a heavier draw than the other marks to read at the
-    /// same weight; everything else takes the defaults.
-    var glyphSize: CGFloat = 15
-    var glyphWeight: Font.Weight = .semibold
+    let ink: PaneHeaderInk
     /// Held lit while the mark's own menu is open, so the wash doesn't drop
     /// the moment the popup takes the pointer.
     var forcedHover = false
@@ -1650,20 +1426,22 @@ private struct PaneHeaderControlButton: View {
             PaneControlTooltip.shared.hide(from: anchor)
             action()
         } label: {
-            PaneHeaderControlGlyph(
-                symbol: symbol,
-                ink: ink,
-                hovered: isHovered || forcedHover,
-                size: glyphSize,
-                weight: glyphWeight
-            )
+            mark
+                .frame(width: 16, height: 16)
+                .foregroundStyle(isLit ? ink.primary : ink.secondary)
+                .frame(width: PaneHeaderControls.buttonSize, height: PaneHeaderControls.buttonSize)
+                .background(
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(ink.base.opacity(isLit ? 0.1 : 0))
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background(PaneControlAnchorView(box: anchor))
         .onHover { hovering in
             isHovered = hovering
             if hovering {
-                PaneControlTooltip.shared.show(tip, ink: ink, from: anchor)
+                PaneControlTooltip.shared.show(tip, ink: ink.base, from: anchor)
             } else {
                 PaneControlTooltip.shared.hide(from: anchor)
             }
@@ -1671,66 +1449,69 @@ private struct PaneHeaderControlButton: View {
         .onDisappear { PaneControlTooltip.shared.hide(from: anchor) }
         .accessibilityLabel(tip.title)
     }
-}
 
-/// The mark itself — glyph, frame, hover wash — factored out so every
-/// control in the cluster draws through one path.
-private struct PaneHeaderControlGlyph: View {
-    let symbol: String
-    let ink: Color
-    let hovered: Bool
-    var size: CGFloat = 15
-    var weight: Font.Weight = .semibold
+    private var isLit: Bool { isHovered || forcedHover }
 
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size, weight: weight))
-            .foregroundStyle(ink.opacity(hovered ? 0.9 : 0.55))
-            .frame(width: PaneHeaderControls.buttonSize, height: PaneHeaderControls.buttonSize)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(ink.opacity(hovered ? 0.1 : 0))
-            )
-            .contentShape(Rectangle())
+    @ViewBuilder
+    private var mark: some View {
+        if let asset = glyph.asset {
+            Image(asset).renderingMode(.template)
+        } else if glyph == .more {
+            glyph.fill()
+        } else {
+            glyph.stroke(style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round))
+        }
     }
 }
 
-// MARK: - Pane control overflow menu
+// MARK: - Pane header menus
 
-/// The collapsed cluster's menu, as a real NSMenu popped from the ellipsis
-/// mark. SwiftUI's `Menu` was the obvious route and the wrong one: every
-/// macOS menu style imposes its own label metrics, which dropped the custom
-/// glyph entirely. Popping AppKit's menu ourselves keeps the mark an
-/// ordinary button and hands back genuine open/close callbacks, so the
-/// cluster's "stay present" state needs no global menu-tracking notification.
+/// The header's menus (folders, and the folded controls), as a real NSMenu
+/// popped from the mark. SwiftUI's `Menu` was the obvious route and the
+/// wrong one: every macOS menu style imposes its own label metrics, which
+/// dropped the custom glyph entirely. Popping AppKit's menu ourselves keeps
+/// the mark an ordinary button and hands back genuine open/close callbacks.
 @MainActor
-final class PaneOverflowMenu: NSObject, ObservableObject, NSMenuDelegate {
+final class PaneHeaderMenu: NSObject, ObservableObject, NSMenuDelegate {
     struct Item {
         let title: String
-        let symbol: String
+        var symbol: String?
+        var image: NSImage?
         var key: String = ""
         var modifiers: NSEvent.ModifierFlags = []
+        var isChecked = false
+        var indentation = 0
+        var isSeparator = false
         let action: () -> Void
+
+        static var separator: Item { Item(title: "", isSeparator: true) {} }
     }
 
     @Published private(set) var isOpen = false
-    /// The mark the menu drops from; set by PaneOverflowAnchor.
+    /// The mark the menu drops from; set by PaneHeaderMenuAnchor.
     weak var anchor: NSView?
 
-    func present(items: [Item]) {
+    func present(items: [Item], gap: CGFloat = 0) {
         guard let anchor else { return }
         let menu = NSMenu()
         menu.delegate = self
         // Our own enablement, not the responder chain's guesswork.
         menu.autoenablesItems = false
         for item in items {
+            guard !item.isSeparator else {
+                menu.addItem(.separator())
+                continue
+            }
             let entry = ActionItem(item)
-            entry.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+            entry.image = item.image
+                ?? item.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            entry.state = item.isChecked ? .on : .off
+            entry.indentationLevel = item.indentation
             menu.addItem(entry)
         }
         // Dropped from the mark's lower edge; the hosting view's flippedness
         // decides which edge that is in local coordinates.
-        let origin = NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY : 0)
+        let origin = NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + gap : -gap)
         menu.popUp(positioning: nil, at: origin, in: anchor)
     }
 
@@ -1765,11 +1546,10 @@ final class PaneOverflowMenu: NSObject, ObservableObject, NSMenuDelegate {
     }
 }
 
-/// Hands the overflow menu the AppKit view to drop from — the ellipsis
-/// mark's own backing view. Never takes a click; the button in front owns
-/// them.
-private struct PaneOverflowAnchor: NSViewRepresentable {
-    let menu: PaneOverflowMenu
+/// Hands a header menu the AppKit view to drop from — the mark's own backing
+/// view. Never takes a click; the button in front owns them.
+struct PaneHeaderMenuAnchor: NSViewRepresentable {
+    let menu: PaneHeaderMenu
 
     func makeNSView(context: Context) -> NSView {
         let view = AnchorView()
@@ -2032,84 +1812,12 @@ private struct PaneControlTooltipView: View {
     }
 }
 
-/// The pointer clock the pane headers' trailing controls share. SwiftUI
-/// hover is unreliable over the terminal's NSView (it owns its own tracking
-/// areas), so a single local monitor — one for every pane, not one each —
-/// watches raw moves and publishes "the pointer is alive". A beat of
-/// stillness flips it back, and only the key window's events count, so a
-/// background window never keeps the clock running.
-@MainActor
-final class PaneControlActivity: ObservableObject {
-    static let shared = PaneControlActivity()
-
-    /// Stillness before the controls fade back out.
-    static let idleDelay: TimeInterval = 1.8
-
-    @Published private(set) var isMoving = false
-
-    private var observers = 0
-    private var lastMovement = Date.distantPast
-    private var fadeScheduled = false
-    nonisolated(unsafe) private var monitor: Any?
-
-    private init() {}
-
-    /// Ref-counted so the monitor exists exactly while some pane header is
-    /// on screen — panes come and go with every split and close.
-    func addObserver() {
-        observers += 1
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged]
-        ) { [weak self] event in
-            self?.noteMovement(in: event.window)
-            return event
-        }
-    }
-
-    func removeObserver() {
-        observers = max(observers - 1, 0)
-        guard observers == 0, let monitor else { return }
-        NSEvent.removeMonitor(monitor)
-        self.monitor = nil
-        isMoving = false
-    }
-
-    private func noteMovement(in window: NSWindow?) {
-        guard window?.isKeyWindow == true else { return }
-        lastMovement = Date()
-        if !isMoving {
-            isMoving = true
-        }
-        scheduleFade(after: Self.idleDelay)
-    }
-
-    /// One pending fade check at a time, re-armed for whatever stillness is
-    /// left when it lands — a move-heavy gesture must not queue a block per
-    /// mouse event.
-    private func scheduleFade(after delay: TimeInterval) {
-        guard !fadeScheduled else { return }
-        fadeScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self else { return }
-            self.fadeScheduled = false
-            let still = Date().timeIntervalSince(self.lastMovement)
-            if still >= Self.idleDelay {
-                self.isMoving = false
-            } else {
-                self.scheduleFade(after: Self.idleDelay - still)
-            }
-        }
-    }
-}
-
-/// The inline-rename field both header variants share: an invisible twin
-/// of the draft keeps the field exactly as wide as the typed text — a
-/// fixed-width field would shove the breadcrumb sideways the moment
-/// editing starts — and the trailing space gives the caret room. Only the
-/// type size differs between the full (15pt) and compact (11.5pt) headers.
+/// The header's inline-rename field: an invisible twin of the draft keeps the
+/// field exactly as wide as the typed text — a fixed-width field would shove
+/// the directory sideways the moment editing starts — and the trailing space gives
+/// the caret room.
 private struct PaneRenameField: View {
-    let fontSize: CGFloat
+    let font: Font
     let ink: Color
     let colorScheme: ColorScheme
     @Binding var draftTitle: String
@@ -2119,59 +1827,19 @@ private struct PaneRenameField: View {
 
     var body: some View {
         Text(draftTitle + " ")
-            .font(.system(size: fontSize, weight: .regular))
+            .font(font)
             .lineLimit(1)
             .opacity(0)
             .overlay {
                 TextField("", text: $draftTitle)
                     .textFieldStyle(.plain)
-                    .font(.system(size: fontSize, weight: .regular))
-                    .foregroundStyle(ink.opacity(0.9))
+                    .font(font)
+                    .foregroundStyle(ink)
                     .environment(\.colorScheme, colorScheme)
                     .focused(focused)
                     .onSubmit(onCommit)
                     .onExitCommand(perform: onCancel)
             }
-    }
-}
-
-/// The old header strip's segmented breadcrumb, relocated under the title:
-/// a home/disk root icon, then discrete path segments between compact
-/// chevrons, deep paths collapsed around an ellipsis by PathTrail — never
-/// one ellipsized string. `compact` only scales the type down.
-private struct PaneHeaderBreadcrumb: View {
-    let path: String
-    let ink: Color
-    let compact: Bool
-
-    var body: some View {
-        let trail = PathTrail(path: path)
-        let textSize: CGFloat = compact ? 10.5 : 12
-
-        HStack(spacing: compact ? 3 : 4) {
-            Image(systemName: trail.rootIcon)
-                .font(.system(size: compact ? 8 : 9, weight: .medium))
-                .foregroundStyle(ink.opacity(trail.segments.isEmpty ? 0.42 : 0.3))
-
-            if let rootLabel = trail.rootLabel {
-                Text(rootLabel)
-                    .font(.system(size: textSize))
-                    .foregroundStyle(ink.opacity(0.42))
-            }
-
-            ForEach(Array(trail.segments.enumerated()), id: \.offset) { index, segment in
-                Image(systemName: "chevron.compact.right")
-                    .font(.system(size: compact ? 7 : 8, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.18))
-
-                Text(segment)
-                    .font(.system(size: textSize))
-                    .foregroundStyle(ink.opacity(
-                        index == trail.segments.count - 1 ? 0.42 : 0.28
-                    ))
-                    .lineLimit(1)
-            }
-        }
     }
 }
 
@@ -2319,51 +1987,5 @@ private struct PaneSearchButtonStyle: ButtonStyle {
             )
             .contentShape(Circle())
             .onHover { hovered = $0 }
-    }
-}
-
-/// The compact header's icon slot — HeaderProcessBadge's rendering with
-/// the idle fallback folded in and a uniform 24pt frame. Same size as the
-/// full header's badge in every state: the compact treatment shrinks
-/// type, never the mark.
-private struct PaneHeaderBadge: View {
-    let process: TabProcess?
-    let sleeping: Bool
-    let ink: Color
-
-    var body: some View {
-        if sleeping {
-            // The moon takes the badge slot, matching the sidebar row.
-            Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(ink.opacity(0.6))
-        } else if let process {
-            switch process.badge {
-            case .agent(let base):
-                // Asset variants key off the terminal background, not the
-                // system appearance; the header's environment scheme
-                // makes the catalog resolve the matching one.
-                Image("\(base)48")
-                    .resizable()
-                    .renderingMode(.original)
-                    .aspectRatio(contentMode: .fit)
-            case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.6))
-            case .dot:
-                Image("TerminalIdleHeader")
-                    .resizable()
-                    .renderingMode(.template)
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundStyle(Color.blue.opacity(0.8))
-            }
-        } else {
-            Image("TerminalIdleHeader")
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(ink.opacity(0.5))
-        }
     }
 }

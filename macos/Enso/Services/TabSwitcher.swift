@@ -173,7 +173,8 @@ struct TabSwitcherHUD: View {
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
-        .frame(width: 520)
+        // Shrinks with the terminal card in a narrow window.
+        .frame(maxWidth: 520)
         .paletteCardChrome()
     }
 
