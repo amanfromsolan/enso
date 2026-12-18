@@ -18,11 +18,6 @@ import SwiftUI
 // Portable on purpose: no Enso types. Everything except `SpaceColourPad` itself is `private` to
 // this file. The Edit Space sheet (SidebarView.swift, `SpaceEditorSheet`) wires it to the store.
 //
-// CANONICAL COPY. The lab copy at lab/Sources/EnsoLab/Shared/SpaceColourPad.swift is frozen and
-// no longer tracks this one: it still has the real `.glassEffect` drop variants (a-d), the
-// trail droplet, the `Style` switches and the painted macOS 15 fallback, all removed here in
-// favour of the shader drop. Port behaviour changes here; don't sync the lab copy back.
-//
 // Callbacks:
 //   onChange(hue, strength)  every frame while the user drives it (drag / flick). Continuous
 //                            values: hue in 0...8, strength in 0...3. Apply with no animation.
