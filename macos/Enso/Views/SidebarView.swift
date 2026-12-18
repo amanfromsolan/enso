@@ -1534,6 +1534,20 @@ private struct SpacePage: View {
                 // A flush cluster: the two frames touch each other, filling
                 // the content box so the row's 4pt insets are what set their
                 // distance from the edges.
+                // Off hover the same slot holds the activity dots while an
+                // agent inside the folder is mid-turn; pointing at the row
+                // swaps them for the buttons. Only a closed folder wears
+                // them: open, the dots move down to the working tabs' own
+                // rows (or to a closed folder inside). The peeking tab
+                // already shows its own, so it doesn't count here.
+                if !isHovered && !isRenaming && !isExpanded
+                    && store.hasWorkingSession(in: folder, except: peekingSession?.id) {
+                    ActivityDots()
+                        // The dots keep the attention dot's 9pt optical spot
+                        // rather than following the icons out to the 3pt inset.
+                        .padding(.trailing, 6)
+                }
+
                 if isHovered && !isRenaming {
                     HStack(spacing: 0) {
                         HoverIconButton(systemName: "plus", help: "New Terminal in Folder", size: 22, washOpacity: 0.09) {
@@ -1793,6 +1807,11 @@ private struct SpacePage: View {
                     .frame(width: 6, height: 6)
                     // The dot keeps its 9pt optical spot instead of following
                     // the icons out to the 3pt inset.
+                    .padding(.trailing, 6)
+            } else if !session.isSleeping, store.workingSessionIDs.contains(session.id) {
+                // The tab's agent is mid-turn. A closed folder gathers
+                // these onto its own row instead.
+                ActivityDots()
                     .padding(.trailing, 6)
             }
         }
@@ -2439,6 +2458,40 @@ private struct SleepingRowHelp: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Three dots at a row's trailing edge while an agent is working: on the
+/// tab's own row, or on a closed folder that hides it. After Rex's session
+/// rows: 4pt dots, 2pt apart. Each brightens in turn, left to right; with
+/// Reduce Motion they hold still.
+private struct ActivityDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    private static let beat: Double = 0.45
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Tone.glyph(0.75))
+                    .frame(width: 4, height: 4)
+                    .opacity(reduceMotion ? 0.7 : (pulsing ? 1 : 0.35))
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: Self.beat)
+                                .repeatForever(autoreverses: true)
+                                .delay(Double(index) * Self.beat / 3),
+                        value: pulsing
+                    )
+            }
+        }
+        .onAppear { pulsing = true }
+        .accessibilityElement()
+        .accessibilityLabel("Working")
+        .help("An agent is working")
     }
 }
 

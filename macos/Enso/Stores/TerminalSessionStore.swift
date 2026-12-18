@@ -2035,6 +2035,38 @@ final class TerminalSessionStore: ObservableObject {
         return path
     }
 
+    /// Tabs whose agent is in the middle of a turn, as Enso Server reports
+    /// it (a terminal's `working` status; see EnsoServerEvents). Live state,
+    /// never saved: the server says it again on every launch. Plain
+    /// programs report nothing, so they are never in here.
+    @Published private(set) var workingSessionIDs: Set<TerminalSession.ID> = []
+
+    /// One tab started or stopped working. Publishes only on a change.
+    func setWorking(_ sessionID: TerminalSession.ID, _ isWorking: Bool) {
+        guard workingSessionIDs.contains(sessionID) != isWorking else { return }
+        if isWorking {
+            workingSessionIDs.insert(sessionID)
+        } else {
+            workingSessionIDs.remove(sessionID)
+        }
+    }
+
+    /// Every working tab at once, from a full server snapshot.
+    func setWorkingSessions(_ sessionIDs: Set<TerminalSession.ID>) {
+        guard workingSessionIDs != sessionIDs else { return }
+        workingSessionIDs = sessionIDs
+    }
+
+    /// Whether anything in the folder, at any depth, is working: what a
+    /// closed folder row's activity dots show. `except` leaves out a tab
+    /// that is on screen anyway (the one peeking out under the folder).
+    func hasWorkingSession(in folder: TerminalFolder, except shown: TerminalSession.ID? = nil) -> Bool {
+        guard !workingSessionIDs.isEmpty else { return false }
+        return folder.allSessions.contains {
+            $0.id != shown && !$0.isSleeping && workingSessionIDs.contains($0.id)
+        }
+    }
+
     func markSelectedNeedsAttention() {
         guard let selection else { return }
         update(selection) { item in

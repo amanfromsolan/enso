@@ -422,6 +422,8 @@ final class EnsoServerEvents {
     private(set) var names: [UUID: String] = [:]
     private var shells: [UUID: Int] = [:]
     private var foregrounds: [UUID: Foreground] = [:]
+    /// Tabs whose terminal reports `working`; mirrored into the store.
+    private var working: Set<UUID> = []
 
     init(store: TerminalSessionStore? = nil) {
         self.store = store
@@ -521,6 +523,8 @@ final class EnsoServerEvents {
         shells[id] = nil
         foregrounds[id] = nil
         sentTitles[address] = nil
+        working.remove(id)
+        store?.setWorking(id, false)
     }
 
     func handle(_ message: [String: Any]) {
@@ -534,7 +538,9 @@ final class EnsoServerEvents {
             shells.removeAll()
             foregrounds.removeAll()
             sentTitles.removeAll()
+            working.removeAll()
             for terminal in terminals where terminal["state"] as? String == "live" { record(terminal) }
+            store?.setWorkingSessions(working)
             // --rm jobs can exit and disappear entirely while the app is
             // closed. Only a full snapshot can establish that absence.
             if terminals.allSatisfy({ $0["address"] is String && $0["state"] is String }) {
@@ -551,6 +557,9 @@ final class EnsoServerEvents {
         case "foreground":
             guard let id = tabs[address] else { return }
             apply(params["data"] as? [String: Any], to: id)
+        case "status":
+            guard let id = tabs[address] else { return }
+            noteStatus((params["data"] as? [String: Any])?["status"], for: id)
         case "finished", "removed":
             guard let id = tabs[address], addresses[id] == address else { return }
             forget(id)
@@ -622,7 +631,22 @@ final class EnsoServerEvents {
         let shell = ["zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "nu"].contains(root)
         shells[id] = shell || name == EnsoServer.terminalName(for: id) ? terminal["pid"] as? Int : nil
         apply(terminal["foreground"] as? [String: Any], to: id)
+        noteStatus(terminal["status"], for: id)
         if labels?[Self.showLabel] != nil { show(address) }
+    }
+
+    /// An agent's status as the core has it: `{app, state}` with a state of
+    /// working, idle, done, blocked or error; null once cleared, and absent
+    /// for a plain program. Only `working` is kept, for the sidebar's
+    /// activity dots.
+    private func noteStatus(_ status: Any?, for id: UUID) {
+        let isWorking = (status as? [String: Any])?["state"] as? String == "working"
+        if isWorking {
+            working.insert(id)
+        } else {
+            working.remove(id)
+        }
+        store?.setWorking(id, isWorking)
     }
 
     private func apply(_ data: [String: Any]?, to id: UUID) {
